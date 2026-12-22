@@ -1,0 +1,218 @@
+let message = ["", ""];
+const options = ["name", "difficulty", "uniform", "hat", "glasses", "voice"];
+function appearance() {
+  return {
+    name: $("name").value.trim() || "Alex",
+    hat: +$("hat").value,
+    hue: +$("uniform").value,
+    glasses: $("glasses").checked,
+  };
+}
+function saveSettings() {
+  const prefs = { en, muted };
+  for (const id of options)
+    prefs[id] = $(id).type === "checkbox" ? $(id).checked : $(id).value;
+  if ($("difficulty").dataset.previous)
+    prefs.difficulty = $("difficulty").dataset.previous;
+  try {
+    localStorage.setItem("hfc-settings-v1", JSON.stringify(prefs));
+  } catch {}
+}
+try {
+  const prefs = JSON.parse(localStorage.getItem("hfc-settings-v1") || "{}");
+  en = prefs.en === true;
+  muted = prefs.muted === true;
+  for (const id of options) {
+    const field = $(id);
+    if (field.type === "checkbox") field.checked = prefs[id] === true;
+    else if (
+      typeof prefs[id] === "string" &&
+      (!field.options || [...field.options].some((o) => o.value === prefs[id]))
+    )
+      field.value = prefs[id].slice(0, 20);
+  }
+} catch {}
+const endings = [
+  ["Legenda magazinului", "Retail Legend"],
+  ["Miracol de Crăciun", "Christmas Miracle"],
+  ["Angajatul lunii", "Employee of the Month"],
+  ["Campion la ore suplimentare", "Overtime Champion"],
+];
+function localize() {
+  document.documentElement.lang = en ? "en" : "ro";
+  const end = state === "end";
+  const labels = {
+    lang: en ? "RO" : "EN",
+    sound: muted ? "♪ ×" : "♫",
+    pause: state === "paused" ? "▶" : "Ⅱ",
+    paused: tr("Pauză · Continuă", "Paused · Resume"),
+    heading: end
+      ? tr(...endings[g.ending])
+      : tr("Ultima tură", "The last shift"),
+    intro: end
+      ? g.name +
+        " · " +
+        clock() +
+        " · " +
+        tr("Scor ", "Score ") +
+        g.score +
+        tr(" · Clienți redirecționați ", " · Redirected ") +
+        g.redirect
+      : tr(
+          "Termină cele trei sarcini, trimite clienții acasă și evită managerul. Poți pleca de la 17:20.",
+          "Finish three tasks, clear the store and avoid the manager. You can leave from 17:20.",
+        ),
+    who: tr("Nume", "Name"),
+    level: tr("Dificultate", "Difficulty"),
+    outfit: tr("Vestă", "Vest"),
+    cap: tr("Căciulă", "Hat"),
+    specs: tr("Ochelari", "Glasses"),
+    speech: tr("Voci", "Voices"),
+    start: end
+      ? tr("Joacă din nou", "Play again")
+      : tr("Începe tura", "Start shift"),
+    record: tr("Record ", "Best ") + best,
+    stairs: tr("↕ Etaj", "↕ Floor"),
+    hide: tr("Ascunde", "Hide"),
+    missionTitle: tr("Sarcini și misiuni secrete", "Tasks and secret missions"),
+    awardTitle: tr("Realizări", "Achievements"),
+    help: tr(
+      "Apasă pe podea pentru mers sau pe un indicator pentru acțiune. A/D sau ←/→ pentru mers, W/S la scară, Spațiu lângă brad sau cutii pentru ascundere, Esc pentru pauză.",
+      "Tap the floor to walk or a marker to interact. A/D or ←/→ to walk, W/S at stairs, Space near the tree or crates to hide, Esc to pause.",
+    ),
+    log: tr(...message),
+  };
+  for (const [id, value] of Object.entries(labels)) $(id).textContent = value;
+  for (const [id, words] of Object.entries({
+    difficulty: tr("Ușor|Mediu|Dificil", "Easy|Normal|Hard"),
+    uniform: tr("Roșie|Verde|Albastră", "Red|Green|Blue"),
+    hat: tr("Fără|Moș|Lână", "None|Santa|Wool"),
+  }))
+    words
+      .split("|")
+      .forEach((word, i) => ($(id).options[i].textContent = word));
+  modeUI();
+  $("sound").title = tr("Sunet", "Sound");
+  $("pause").title = tr("Pauză / continuă", "Pause / resume");
+  $("zoom").title = tr("Zoom / vedere completă", "Zoom / overview");
+  $("pause").disabled = state === "menu" || end;
+  $("paused").hidden = state !== "paused";
+  accessLabels();
+  renderUI();
+  draw();
+}
+zones.forEach((z, i) => {
+  let b = document.createElement("button");
+  b.id = "a" + i;
+  b.onclick = () => {
+    act(i);
+    if (state === "play" && (b.hidden || b.disabled)) sceneFocus();
+  };
+  $("actions").append(b);
+});
+const zoneName = (z) => tr(z.ro, z.en);
+function renderUI() {
+  const active = state === "play" || state === "paused";
+  $("panel").hidden = !active;
+  describe();
+  if (!active) {
+    $("stats").replaceChildren();
+    return;
+  }
+  $("pause").disabled = false;
+  modeHud();
+  if (g.mode === "snow") return;
+  const stats = [
+    ["◷", clock()],
+    [tr("Suspiciune", "Suspicion"), Math.floor(g.sus) + "%"],
+    [tr("Energie", "Energy"), Math.round(g.energy) + "%"],
+    [tr("Sarcini", "Tasks"), g.tasks.size + "/3"],
+    [tr("Clienți", "Customers"), g.clients.length],
+    [tr("Scor", "Score"), g.score],
+    ["Combo", g.combo + " · ×" + g.mult],
+  ];
+  if (visible()) stats.push(["", tr("Te vede!", "Spotted!")]);
+  updateStats(stats);
+  setText($("hide"), g.hidden ? tr("Ieși", "Unhide") : tr("Ascunde", "Hide"));
+  zones.forEach((z, i) => {
+    const b = $("a" + i),
+      p = pranks[i - prankStart];
+    const missing = p?.[4] && !g.inv.has(p[4]);
+    const hidden = !!(
+      g.snow ||
+      !near(z) ||
+      g.tasks.has(i) ||
+      (i === 7 && (g.candy || g.usedWC)) ||
+      (i === 8 && (!g.candy || g.usedWC)) ||
+      (i === 27 && g.secret) ||
+      (i >= lootStart && i < prankStart && g.inv.has(z.key))
+    );
+    if (b.hidden !== hidden) b.hidden = hidden;
+    if (hidden) return;
+    const disabled = !!(
+      state !== "play" ||
+      g.cd[i] > g.t ||
+      missing ||
+      (i === 27 && g.chain.length < 3)
+    );
+    if (b.disabled !== disabled) b.disabled = disabled;
+    setText(
+      b,
+      (i >= lootStart && i < prankStart ? "+ " : "") +
+        zoneName(z) +
+        (g.cd[i] > g.t
+          ? " · " + Math.ceil(g.cd[i] - g.t) + "s"
+          : missing
+            ? " · " + zoneName(loot.find((l) => l.key === p[4]))
+            : i === 27 && !g.secret
+              ? " " + Math.min(3, g.chain.length) + "/3"
+              : ""),
+    );
+  });
+  const names = loot.filter((a) => g.inv.has(a.key)).map(zoneName);
+  if (g.candy) names.push(zoneName(zones[7]));
+  setText(
+    $("inventory"),
+    g.name +
+      " · " +
+      tr("Inventar", "Inventory") +
+      "  " +
+      (names.join(" / ") || "—") +
+      "   ·   " +
+      tr("Diversiuni ", "Pranks ") +
+      g.tricks.size +
+      "/15" +
+      tr(" · Vânzări ", " · Sales ") +
+      g.sales,
+  );
+  const row = (i, done) => (done ? "✓ " : "○ ") + zoneName(zones[i]);
+  setText(
+    $("missions"),
+    [2, 3, 6].map((i) => row(i, g.tasks.has(i))).join(" · ") +
+      " — " +
+      tr(
+        "Combo secret la 3 diversiuni diferite în 25 s",
+        "Secret combo at 3 distinct pranks in 25 s",
+      ) +
+      " — " +
+      [...pranks.map((_, j) => j + prankStart), 8, 9]
+        .map((i, j) => row(i, g.tricks.has(j)))
+        .join(" · "),
+  );
+}
+
+function updateStats(rows) {
+  const root = $("stats");
+  while (root.children.length > rows.length) root.lastElementChild.remove();
+  rows.forEach(([label, value], i) => {
+    let el = root.children[i];
+    if (!el) {
+      el = document.createElement("span");
+      el.append(document.createTextNode(""), document.createElement("b"));
+      root.append(el);
+    }
+    if (el.firstChild.data !== label + " ") el.firstChild.data = label + " ";
+    setText(el.lastChild, value);
+    el.classList.toggle("danger", label === "");
+  });
+}

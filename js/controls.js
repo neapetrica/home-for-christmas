@@ -1,0 +1,230 @@
+let lastFrame = -1;
+function loop(t) {
+  let dt = last ? Math.max(0, Math.min(0.2, (t - last) / 1000)) : 0;
+  last = t;
+  if (state === "film") runFilm(dt);
+  else if (state === "play") {
+    if (g.mode === "daily") {
+      g.accumulator = (g.accumulator || 0) + dt;
+      while (g.accumulator >= 1 / 60 && state === "play") {
+        g.accumulator -= 1 / 60;
+        update(1 / 60);
+      }
+    } else {
+      // Catch up after a slow frame without jumping over the stairs.
+      while (dt > 0 && state === "play") {
+        const step = Math.min(dt, 0.05);
+        update(step);
+        dt -= step;
+      }
+    }
+  }
+  if (
+    (state === "play" || state === "film") &&
+    Math.floor((t * 12) / 1000) !== lastFrame
+  ) {
+    draw();
+    lastFrame = Math.floor((t * 12) / 1000);
+  }
+  requestAnimationFrame(loop);
+}
+$("start").onclick = start;
+$("stairs").onclick = stairs;
+$("hide").onclick = hide;
+function resetInput() {
+  keys = {};
+  dir = 0;
+}
+function pause() {
+  if (!["paused", "play", "film"].includes(state)) return;
+  state = state === "paused" ? (film ? "film" : "play") : "paused";
+  setMix();
+  $("caption").hidden = state !== "film";
+  resetInput();
+  last = 0;
+  if ("speechSynthesis" in window)
+    state === "paused" ? speechSynthesis.pause() : speechSynthesis.resume();
+  localize();
+  sceneFocus();
+}
+$("pause").onclick = $("paused").onclick = pause;
+$("lang").onclick = () => {
+  en = !en;
+  $("event").textContent = "";
+  localize();
+  saveSettings();
+};
+$("sound").onclick = () => {
+  muted = !muted;
+  if (muted && "speechSynthesis" in window) speechSynthesis.cancel();
+  if (muted) setMix();
+  else {
+    unlockSound();
+    sfx("pick");
+  }
+  localize();
+  saveSettings();
+};
+$("zoom").onclick = () => {
+  zoomed = !zoomed;
+  $("zoom").setAttribute("aria-pressed", String(zoomed));
+  $("zoom").textContent = zoomed ? "−" : "＋";
+  draw();
+};
+$("zoom").textContent = zoomed ? "−" : "＋";
+for (const id of options)
+  $(id).onchange = () => {
+    if (id === "voice") {
+      if ($("voice").checked) {
+        muted = false;
+        unlockSound();
+      } else stopSpeech();
+    }
+    saveSettings();
+    localize();
+  };
+c.onclick = (e) => {
+  if (state !== "play") return;
+  const r = c.getBoundingClientRect(),
+    x = camera.x + ((e.clientX - r.left) * camera.w) / r.width,
+    y = camera.y + ((e.clientY - r.top) * camera.h) / r.height,
+    f = y < 255 ? 1 : 0;
+  if (g.snow > 0) {
+    hit(x, y);
+    draw();
+    return;
+  }
+  const pickup = loot.findIndex(
+    (a) =>
+      !g.inv.has(a.key) &&
+      a.f === f &&
+      Math.abs(x - a.x) < 55 &&
+      Math.abs(y - floor(f) + 45) < 21,
+  );
+  const marker = Math.abs(y - floor(f) - 17) < 21;
+  const action =
+    pickup >= 0
+      ? lootStart + pickup
+      : marker
+        ? markers.find((i) => zones[i].f === f && Math.abs(markerX(i) - x) < 54)
+        : undefined;
+  const change = marker && Math.abs(x - 700) < 34;
+  const goal = change
+    ? 700
+    : action == null
+      ? clamp(x, 65, 1190)
+      : zones[action].x;
+  walkTo(f, goal, action, change);
+};
+window.onkeydown = (e) => {
+  if (
+    $("mixer").open ||
+    $("shareDialog").open ||
+    e.altKey ||
+    e.ctrlKey ||
+    e.metaKey
+  )
+    return;
+  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (key === "Escape" && !e.repeat) return pause();
+  if (e.target.matches("input,select,textarea")) return;
+  const control = e.target.closest("button,summary");
+  if (control && (key === " " || key === "Enter")) return;
+  if (state === "film" && [" ", "Enter"].includes(key)) {
+    e.preventDefault();
+    if (!e.repeat) cut();
+    return;
+  }
+  if (state !== "play") return;
+  if (g.snow) {
+    if (/^[1-5]$/.test(key) && !e.repeat) throwAt(Number(key));
+    return;
+  }
+  if (key === "m" && !e.repeat) {
+    const panel = $("routes");
+    panel.open = !panel.open;
+    if (panel.open) $("dest0").focus();
+    else sceneFocus();
+    return;
+  }
+  if (key === "e" && !e.repeat) {
+    renderUI();
+    const button = $("actions").querySelector("button:not([hidden]):enabled");
+    if (button) button.click();
+    else log("Apropie-te de o destinație.", "Move closer to a destination.");
+    return;
+  }
+  if (["a", "d", "ArrowLeft", "ArrowRight"].includes(key) && control)
+    sceneFocus();
+  keys[key] = true;
+  if (["ArrowLeft", "ArrowRight", " ", "ArrowUp", "ArrowDown"].includes(key))
+    e.preventDefault();
+  if (!e.repeat) {
+    if (["w", "s", "ArrowUp", "ArrowDown"].includes(key)) stairs();
+    if (key === " ") hide();
+  }
+};
+window.onkeyup = (e) => {
+  keys[e.key.length === 1 ? e.key.toLowerCase() : e.key] = false;
+};
+document.querySelectorAll("[data-dir]").forEach((b) => {
+  b.onclick = (e) => {
+    if (e.detail === 0 && state === "play" && !g.snow)
+      walkTo(g.f, clamp(g.x + 55 * Number(b.dataset.dir), 65, 1190));
+  };
+  b.onpointerdown = (e) => {
+    if (state === "play" && !g.snow && e.isPrimary) {
+      b.setPointerCapture(e.pointerId);
+      dir = +b.dataset.dir;
+    }
+  };
+  b.onpointerup =
+    b.onpointercancel =
+    b.onlostpointercapture =
+      () => {
+        if (dir === +b.dataset.dir) dir = 0;
+      };
+});
+window.addEventListener("blur", resetInput);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && ["play", "film"].includes(state)) pause();
+  setMix();
+});
+$("mode").onchange = () => {
+  if (state === "end") {
+    state = "menu";
+    g = null;
+  }
+  localize();
+};
+$("skip").onclick = cut;
+$("exit").onclick = leaveShift;
+$("add").onclick = () => {
+  if (state === "play" && g.mode === "sandbox") {
+    g.stink = 0;
+    spawn();
+    renderUI();
+  }
+};
+$("resetLab").onclick = resetLab;
+$("mix").onclick = () => {
+  if (["play", "film"].includes(state)) pause();
+  $("mixer").showModal();
+};
+$("closeMix").onclick = () => $("mixer").close();
+$("muteMix").onclick = () => $("sound").click();
+$("mixer").onclose = () => {
+  if (state === "paused") sceneFocus();
+};
+for (const img of art)
+  img.addEventListener("load", () => {
+    if (state !== "play") draw();
+  });
+window.addEventListener("resize", () => {
+  sizeScene();
+  draw();
+});
+volumeControls();
+localize();
+showAwards();
+requestAnimationFrame(loop);
