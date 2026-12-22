@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="ro">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Home for Christmas · Retail Survival Simulator</title>
+    <meta
+      name="description"
+      content="Ajunul Crăciunului, ultima tură. Reușești să închizi magazinul și să prinzi tramvaiul spre casă?"
+    />
+    <meta
+      property="og:title"
+      content="Home for Christmas · Retail Survival Simulator"
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="https://neapetrica.github.io/home-for-christmas/assets/cover.jpg" />
+    <meta property="og:url" content="https://neapetrica.github.io/home-for-christmas/" />
+    <meta
+      property="og:image:alt"
+      content="Home for Christmas · Retail Survival Simulator"
+    />
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="brand">
+          <div class="star" aria-hidden="true">✳</div>
+          <div>
+            <h1>Home for Christmas</h1>
+            <small>Retail Survival Simulator</small>
+          </div>
+        </div>
+        <nav>
+          <button id="lang">EN</button><button id="sound">♪</button
+          ><button id="mix">☷</button><button id="pause">Ⅱ</button>
+        </nav>
+      </header>
+      <div id="stats"></div>
+      <div id="stage">
+        <canvas
+          id="cv"
+          tabindex="0"
+          role="group"
+          aria-describedby="position"
+          width="1250"
+          height="500"
+        ></canvas>
+        <div id="overlay">
+          <section>
+            <div class="eyebrow">
+              <select id="mode">
+                <option value="classic"></option>
+                <option value="story"></option>
+                <option value="endless"></option>
+                <option value="daily"></option>
+                <option value="snow"></option>
+                <option value="sandbox"></option></select
+              ><span id="stamp"></span>
+            </div>
+            <h2 tabindex="-1" id="heading"></h2>
+            <p id="intro"></p>
+            <button id="results" hidden></button>
+            <div class="sheet">
+              <canvas
+                width="180"
+                height="260"
+                id="preview"
+                aria-hidden="true"
+              ></canvas>
+              <div class="fields">
+                <label
+                  ><span id="who"></span
+                  ><input id="name" maxlength="20" value="Alex"
+                /></label>
+                <label
+                  ><span id="level"></span
+                  ><select id="difficulty">
+                    <option value="0"></option>
+                    <option value="1"></option>
+                    <option value="2"></option></select
+                ></label>
+                <label
+                  ><span id="outfit"></span
+                  ><select id="uniform">
+                    <option value="0"></option>
+                    <option value="135"></option>
+                    <option value="215"></option></select
+                ></label>
+                <label
+                  ><span id="cap"></span
+                  ><select id="hat">
+                    <option value="0"></option>
+                    <option value="1"></option>
+                    <option value="2"></option></select
+                ></label>
+                <label class="check"
+                  ><input type="checkbox" id="glasses" /><span id="specs"></span
+                ></label>
+                <label class="check"
+                  ><input type="checkbox" id="voice" /><span id="speech"></span
+                ></label>
+              </div>
+            </div>
+            <div class="foot">
+              <button id="start"></button><b id="record"></b>
+            </div>
+          </section>
+        </div>
+        <button id="paused" hidden></button>
+        <button hidden id="exit"></button> <button hidden id="skip"></button>
+        <div hidden id="caption" aria-live="polite"></div>
+      </div>
+      <div class="sr" id="position" role="status" aria-atomic="true"></div>
+      <section id="snowPanel" hidden>
+        <strong id="aim" role="status"></strong>
+        <p id="snowHelp"></p>
+        <div id="sectors"></div>
+      </section>
+      <section id="panel" hidden>
+        <div id="controls">
+          <button data-dir="-1">◀</button><button data-dir="1">▶</button
+          ><button id="stairs"></button><button id="hide"></button
+          ><button id="zoom">＋</button>
+        </div>
+        <div id="lab" hidden>
+          <button id="add"></button><button id="resetLab"></button>
+        </div>
+        <div id="actions"></div>
+        <details id="routes">
+          <summary id="routeTitle"></summary>
+          <p id="routeHelp"></p>
+          <div id="destinations"></div>
+        </details>
+        <div class="bar">
+          <span id="log" aria-live="polite"></span><b id="event"></b>
+        </div>
+        <div id="inventory"></div>
+        <details>
+          <summary id="missionTitle"></summary>
+          <div id="missions"></div>
+        </details>
+        <p id="help"></p>
+      </section>
+      <footer>
+        <details>
+          <summary id="awardTitle"></summary>
+          <div id="awards"></div>
+        </details>
+        <small>1.0 &nbsp; • &nbsp; Release</small>
+      </footer>
+    </main>
+    <script src="./js/data.js"></script>
+    <dialog aria-labelledby="mixTitle" id="mixer">
+      <small>Home for Christmas · 1.0</small>
+      <h2 id="mixTitle"></h2>
+      <label class="check"
+        ><input id="motion" type="checkbox" /><span id="motionLabel"></span
+      ></label>
+      <label class="check"
+        ><input id="contrast" type="checkbox" /><span id="contrastLabel"></span
+      ></label>
+      <p>♫ &nbsp; Ultimul tramvai</p>
+      <label
+        ><span id="musicLabel"></span
+        ><input id="music" type="range" min="0" max="100"
+      /></label>
+      <label
+        ><span id="effectsLabel"></span
+        ><input id="effects" type="range" min="0" max="100"
+      /></label>
+      <label
+        ><span id="voicesLabel"></span
+        ><input id="voices" type="range" min="0" max="100"
+      /></label>
+      <div class="foot">
+        <button id="muteMix"></button><button id="closeMix"></button>
+      </div>
+    </dialog>
+    <script src="./js/media.js"></script>
+    <script src="./js/audio.js"></script>
+    <script src="./js/modes.js"></script>
+    <script src="./js/cinema.js"></script>
+    <script src="./js/store.js"></script>
+    <script src="./js/game.js"></script>
+    <script src="./js/ui.js"></script>
+    <script src="./js/puppets.js"></script>
+    <script src="./js/render.js"></script>
+    <script src="./js/access.js"></script>
+    <dialog id="shareDialog" aria-labelledby="shareTitle">
+      <div class="bar">
+        <h2 id="shareTitle"></h2>
+        <button autofocus id="closeResult"></button>
+      </div>
+      <canvas
+        id="postcard"
+        aria-hidden="true"
+        width="1200"
+        height="630"
+      ></canvas>
+      <textarea id="resultText" readonly rows="7"></textarea>
+      <div class="shareActions">
+        <button id="sendResult"></button><button id="copyResult"></button>
+        <button id="saveResult"></button>
+      </div>
+      <div id="shareStatus" role="status"></div>
+    </dialog>
+    <script src="./js/postcard.js"></script>
+    <script src="./js/results.js"></script>
+    <script src="./js/controls.js"></script>
+  </body>
+</html>
