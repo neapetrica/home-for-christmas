@@ -2,7 +2,10 @@
 <html lang="ro">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
     <title>Home for Christmas · Retail Survival Simulator</title>
     <meta
       name="description"
@@ -13,14 +16,22 @@
       content="Home for Christmas · Retail Survival Simulator"
     />
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="https://neapetrica.github.io/home-for-christmas/assets/cover.jpg" />
-    <meta property="og:url" content="https://neapetrica.github.io/home-for-christmas/" />
+    <meta
+      property="og:image"
+      content="https://neapetrica.github.io/home-for-christmas/assets/cover.jpg"
+    />
+    <meta
+      property="og:url"
+      content="https://neapetrica.github.io/home-for-christmas/"
+    />
     <meta
       property="og:image:alt"
       content="Home for Christmas · Retail Survival Simulator"
     />
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="./style.css?v=1.5" />
+    <link rel="stylesheet" href="./style.css?v=1.6" />
+    <link rel="stylesheet" href="./day.css?v=1.6" />
+    <link rel="stylesheet" href="./day-films.css?v=1.6" />
   </head>
   <body>
     <main>
@@ -47,10 +58,21 @@
           width="1250"
           height="500"
         ></canvas>
+        <div id="dayHUD" hidden>
+          <button id="clockFace"></button><button id="insideCount"></button
+          ><button id="workCount"></button>
+          <button id="dayPause">Ⅱ</button>
+        </div>
+        <div id="dayToast" hidden role="status"></div>
+        <div id="dayTools" hidden>
+          <button id="mapKey"></button><button id="pocketKey"></button
+          ><button id="hintKey">?</button>
+        </div>
         <div id="overlay">
           <section>
             <div class="eyebrow">
               <select id="mode">
+                <option value="day" selected></option>
                 <option value="classic"></option>
                 <option value="story"></option>
                 <option value="endless"></option>
@@ -62,50 +84,14 @@
             <h2 tabindex="-1" id="heading"></h2>
             <p id="intro"></p>
             <button id="results" hidden></button>
-            <div class="sheet">
-              <canvas
-                width="180"
-                height="260"
-                id="preview"
-                aria-hidden="true"
-              ></canvas>
-              <div class="fields">
-                <label
-                  ><span id="who"></span
-                  ><input id="name" maxlength="20" value="Alex"
-                /></label>
-                <label
-                  ><span id="level"></span
-                  ><select id="difficulty">
-                    <option value="0"></option>
-                    <option value="1"></option>
-                    <option value="2"></option></select
-                ></label>
-                <label
-                  ><span id="outfit"></span
-                  ><select id="uniform">
-                    <option value="0"></option>
-                    <option value="135"></option>
-                    <option value="215"></option></select
-                ></label>
-                <label
-                  ><span id="cap"></span
-                  ><select id="hat">
-                    <option value="0"></option>
-                    <option value="1"></option>
-                    <option value="2"></option></select
-                ></label>
-                <label class="check"
-                  ><input type="checkbox" id="glasses" /><span id="specs"></span
-                ></label>
-                <label class="check"
-                  ><input type="checkbox" id="voice" /><span id="speech"></span
-                ></label>
-              </div>
-            </div>
             <div class="foot">
-              <button id="start"></button><b id="record"></b>
+              <button id="continueDay" hidden></button
+              ><button id="start"></button><b id="record"></b>
             </div>
+            <div class="extras">
+              <button id="tune"></button><button id="honors"></button>
+            </div>
+            <p id="storageNote" hidden></p>
           </section>
         </div>
         <button id="paused" hidden></button>
@@ -127,7 +113,12 @@
         <div id="lab" hidden>
           <button id="add"></button><button id="resetLab"></button>
         </div>
-        <div id="actions"></div>
+        <div id="actions">
+          <button id="next">
+            <small id="guideLabel"></small><strong id="guideTitle"></strong>
+          </button>
+          <button id="here"></button>
+        </div>
         <details id="routes">
           <summary id="routeTitle"></summary>
           <p id="routeHelp"></p>
@@ -148,12 +139,12 @@
           <summary id="awardTitle"></summary>
           <div id="awards"></div>
         </details>
-        <small>1.5 &nbsp; • &nbsp; At the Door</small>
+        <small>1.6 &nbsp; • &nbsp; One More Thing</small>
       </footer>
     </main>
-    <script src="./js/data.js"></script>
+    <script src="./js/data.js?v=1.6"></script>
     <dialog aria-labelledby="mixTitle" id="mixer">
-      <small>Home for Christmas · 1.5</small>
+      <small>Home for Christmas · 1.6</small>
       <h2 id="mixTitle"></h2>
       <label class="check"
         ><input id="motion" type="checkbox" /><span id="motionLabel"></span
@@ -170,24 +161,96 @@
         ><span id="effectsLabel"></span
         ><input id="effects" type="range" min="0" max="100"
       /></label>
-      <label
-        ><span id="voicesLabel"></span
-        ><input id="voices" type="range" min="0" max="100"
-      /></label>
+
       <div class="foot">
         <button id="muteMix"></button><button id="closeMix"></button>
       </div>
     </dialog>
+    <dialog class="popup" id="custom">
+      <form method="dialog">
+        <h2 id="customTitle"></h2>
+        <div class="sheet">
+          <canvas
+            width="180"
+            height="260"
+            id="preview"
+            aria-hidden="true"
+          ></canvas>
+          <div class="fields">
+            <label
+              ><span id="who"></span
+              ><input id="name" maxlength="20" value="Alex"
+            /></label>
+            <label
+              ><span id="level"></span
+              ><select id="difficulty">
+                <option value="0"></option>
+                <option value="1"></option>
+                <option value="2"></option></select
+            ></label>
+            <label
+              ><span id="outfit"></span
+              ><select id="uniform">
+                <option value="0"></option>
+                <option value="135"></option>
+                <option value="215"></option></select
+            ></label>
+            <label
+              ><span id="cap"></span
+              ><select id="hat">
+                <option value="0"></option>
+                <option value="1"></option>
+                <option value="2"></option></select
+            ></label>
+            <label class="check"
+              ><input type="checkbox" id="glasses" /><span id="specs"></span
+            ></label>
+          </div>
+        </div>
+
+        <div class="shiftPrefs">
+          <label
+            ><span id="lengthTitle"></span>
+            <select id="minutes">
+              <option value="5">5 min</option>
+              <option value="8" selected>8 min</option>
+              <option value="12">12 min</option>
+              <option value="15">15 min</option>
+            </select></label
+          >
+          <label
+            ><span id="reactionTitle"></span
+            ><select id="reaction">
+              <option value="0"></option>
+              <option value="1"></option>
+              <option value="2"></option></select
+          ></label>
+        </div>
+        <button id="doneCustom"></button>
+      </form>
+    </dialog>
+    <dialog class="popup" id="notebook">
+      <div class="bookTop">
+        <h2 id="bookTitle"></h2>
+        <button id="shutBook">×</button>
+      </div>
+      <div id="bookBody"></div>
+    </dialog>
+    <dialog class="popup" id="replaceDay">
+      <h2 id="replaceTitle"></h2>
+      <p id="replaceText"></p>
+      <button id="discard"></button> <button id="keep"></button>
+    </dialog>
     <script src="./js/media.js"></script>
-    <script src="./js/audio.js"></script>
-    <script src="./js/modes.js"></script>
-    <script src="./js/cinema.js?v=1.5"></script>
-    <script src="./js/store.js?v=1.5"></script>
-    <script src="./js/game.js?v=1.5"></script>
-    <script src="./js/ui.js?v=1.5"></script>
-    <script src="./js/puppets.js?v=1.5"></script>
-    <script src="./js/render.js?v=1.5"></script>
-    <script src="./js/access.js?v=1.5"></script>
+    <script src="./js/audio.js?v=1.6"></script>
+    <script src="./js/modes.js?v=1.6"></script>
+    <script src="./js/cinema.js?v=1.6"></script>
+    <script src="./js/store.js?v=1.6"></script>
+    <script src="./js/game.js?v=1.6"></script>
+    <script src="./js/ui.js?v=1.6"></script>
+    <script src="./js/puppets.js?v=1.6"></script>
+    <script src="./js/render.js?v=1.6"></script>
+    <script src="./js/access.js?v=1.6"></script>
     <dialog id="shareDialog" aria-labelledby="shareTitle">
       <div class="bar">
         <h2 id="shareTitle"></h2>
@@ -207,7 +270,36 @@
       <div id="shareStatus" role="status"></div>
     </dialog>
     <script src="./js/postcard.js"></script>
-    <script src="./js/results.js"></script>
-    <script src="./js/controls.js?v=1.5"></script>
+    <script src="./js/results.js?v=1.6"></script>
+    <dialog id="choice" aria-labelledby="decisionLabel">
+      <div class="decision">
+        <div class="dial">
+          <div id="wheel" role="group" aria-labelledby="decisionLabel">
+            <div id="core">
+              <div id="medallion"></div>
+              <strong id="idea"></strong>
+            </div>
+          </div>
+        </div>
+        <section class="storyCard">
+          <header><h2 id="decisionLabel"></h2></header>
+          <div id="wheelHint"></div>
+          <div aria-live="polite">
+            <p id="thought"></p>
+            <p id="requirement"></p>
+          </div>
+          <div class="answer">
+            <button id="commitChoice"></button><button id="dismiss"></button>
+          </div>
+        </section>
+      </div>
+    </dialog>
+    <script src="./js/choices.js?v=1.6"></script>
+    <script src="./js/day.js?v=1.6"></script>
+    <script src="./js/day-art.js?v=1.6"></script>
+    <script src="./js/day-films.js?v=1.6"></script>
+    <script src="./js/shift.js?v=1.6"></script>
+    <script src="./js/day-view.js?v=1.6"></script>
+    <script src="./js/controls.js?v=1.6"></script>
   </body>
 </html>

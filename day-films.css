@@ -1,0 +1,191 @@
+/* Keep the skip control, canvas and live captions inside the safe area. */
+#stage.day-reel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #0b1821;
+  isolation: isolate;
+}
+#stage.day-reel #cv {
+  flex: none;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: calc(100vh - 166px);
+  max-height: calc(
+    100dvh - 166px - env(safe-area-inset-bottom) - env(safe-area-inset-top)
+  );
+  margin: 0 auto;
+  object-fit: contain;
+}
+#stage.day-reel #skip {
+  right: max(8px, env(safe-area-inset-right));
+  top: max(8px, env(safe-area-inset-top));
+  min-height: 44px;
+}
+#stage.day-reel #caption {
+  position: static;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  white-space: normal;
+  text-wrap: balance;
+  padding: 10px 12px;
+  min-height: 104px;
+  color: #fff3dc;
+  text-align: center;
+  font:
+    clamp(16px, 2.1vw, 22px) / 1.32 Georgia,
+    serif;
+  background: #0b1821;
+}
+#stage.day-reel #caption::before {
+  content: attr(data-scene);
+  display: block;
+  color: #ffda8f;
+  margin-bottom: 5px;
+  font:
+    700 13px/1.3 system-ui,
+    sans-serif;
+  letter-spacing: 0.04em;
+}
+#dayLedger {
+  box-sizing: border-box;
+  color: #f6ebd9;
+  width: min(94vw, 560px);
+  max-height: 92vh;
+  max-height: calc(
+    94dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)
+  );
+  border: 1px solid #bd955d;
+  border-radius: 20px;
+  background: linear-gradient(150deg, #284350, #13232c);
+  padding: 0;
+  overflow: hidden;
+}
+#dayLedger[open] {
+  display: flex;
+  flex-direction: column;
+}
+#dayLedger::backdrop {
+  background: #040d15c9;
+}
+.ledgerPage {
+  padding: 20px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.ledgerPage h2 {
+  color: #ffdc95;
+  font:
+    700 clamp(25px, 6vw, 36px) / 1.14 Georgia,
+    serif;
+  margin: 4px 0 12px;
+}
+.ledgerDate {
+  font: 700 13px system-ui;
+  letter-spacing: 0.08em;
+  margin: 0;
+  color: #ead5b0;
+}
+.ledgerStatus {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+.ledgerStatus strong {
+  color: #ffe09f;
+}
+.ledgerReasons {
+  padding-inline-start: 18px;
+  margin: 12px 0;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.ledgerGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  margin: 12px 0 4px;
+}
+.ledgerGrid div {
+  background: #091824a1;
+  padding: 9px 5px;
+  text-align: center;
+  border-radius: 8px;
+}
+.ledgerGrid dt {
+  font: clamp(11px, 3vw, 14px) / 1.3 system-ui;
+  overflow-wrap: anywhere;
+}
+.ledgerGrid dd {
+  color: #ffdf9a;
+  font: 700 20px/1.3 system-ui;
+  margin: 0;
+}
+.ledgerFound summary {
+  min-height: 44px;
+  display: list-item;
+  padding: 12px 0;
+  font-size: 15px;
+  color: #ffdd9c;
+}
+.ledgerFound ol {
+  line-height: 1.5;
+  margin: 4px 0;
+  padding-left: 28px;
+}
+.ledgerFound .locked {
+  color: #bacad5;
+}
+.ledgerFoot {
+  display: flex;
+  gap: 6px;
+  padding: 12px;
+  flex: none;
+  border-top: 1px solid #eee2c24d;
+}
+.ledgerFoot button {
+  min-height: 46px;
+  flex: 1;
+  padding: 6px;
+  font-size: clamp(13px, 3.8vw, 16px);
+  line-height: 1.15;
+  touch-action: manipulation;
+}
+.ledgerFoot .ledgerPlay {
+  background: #f4cd8a;
+  color: #302216;
+  font-weight: 700;
+}
+body:has(#dayLedger[open]) {
+  overflow: hidden;
+}
+body.contrast #dayLedger {
+  background: black;
+  border-color: #fff;
+}
+@media (max-width: 500px) {
+  .ledgerPage {
+    padding: 14px;
+  }
+  .ledgerFoot {
+    padding: 8px;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  #stage.day-reel #caption {
+    padding: 5px;
+    min-height: 70px;
+    font-size: 16px;
+  }
+  #stage.day-reel #cv {
+    max-height: calc(
+      100dvh - 126px - env(safe-area-inset-top) - env(safe-area-inset-bottom)
+    );
+  }
+}
