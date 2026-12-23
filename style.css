@@ -1017,3 +1017,33 @@ nav button {
   #sectors { flex-wrap: nowrap; gap: 4px; }
   #sectors button { min-width: 44px; padding: 0; }
 }
+
+#supplies {
+  grid-column: 1 / -1;
+  clear: both;
+  margin-top: 5px;
+}
+#supplies summary {
+  padding: 12px 8px;
+  min-height: 44px;
+  background: #193444;
+  border-radius: 9px;
+  font-weight: 700;
+}
+#supplies div {
+  display: grid;
+  gap: 5px;
+  margin: 5px 0;
+  grid-template-columns: repeat(auto-fit,minmax(min(126px,48%),1fr));
+}
+#supplies button {
+  min-height: 46px;
+  font-size: 13px;
+  padding: 4px;
+  touch-action: manipulation;
+}
+#supplies button[data-status="done"] { color: #a4ffda; opacity: 1; background: #103c32; }
+#supplies button[data-status="moving"] { background: #ffe4a3; color: #231b18; }
+@media (max-height: 500px) and (orientation: landscape) {
+  #panel #routes { grid-row: auto; }
+}
