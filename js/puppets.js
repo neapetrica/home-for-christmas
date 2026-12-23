@@ -323,6 +323,60 @@ const eyes = [
     [284, 74, 4],
   ],
 ];
+// Tartan wool. Both tails share the neck pivot, with a shorter lag on the back fold.
+function muffler(q, actor, t) {
+  q.save();
+  q.translate(197, 171);
+  const sway = actor?.moving
+    ? 0.14 * Math.sin((gait(4, actor) * Math.PI) / 4)
+    : 0.035 * Math.sin(t * 3);
+  for (let i = 0; i < 2; i++) {
+    q.save();
+    q.rotate(0.32 - i * 0.44 + sway * (1 + i));
+    const len = 81 - i * 16;
+    q.fillStyle = "#731b1d";
+    q.fillRect(-13, 0, 26, len);
+    for (let k = 0; k < len; k += 13) {
+      q.fillStyle = "#352025";
+      q.fillRect(-13, k, 26, 6);
+      q.fillStyle = "#e1ae6d";
+      q.fillRect(-13, k + 2, 26, 1.7);
+    }
+    q.fillStyle = "#e88a5359";
+    q.fillRect(-8, 0, 5, len);
+    for (let j = -12; j < 13; j += 4) q.fillRect(j, len, 2, 6 + (j % 3));
+    q.restore();
+  }
+  q.rotate(0.13);
+  oval(q, 15, 2, 65, 21, "#40181a");
+  oval(q, 14, -3, 64, 18, "#972627");
+  for (let i = -43; i < 75; i += 9)
+    oval(q, i, -3, 2, 12 - Math.abs(i - 15) * 0.1, "#e4995a87");
+  q.restore();
+}
+function supervisorPose(q, actor) {
+  if (
+    !actor ||
+    actor.moving ||
+    !["notice", "busy", "warning"].includes(actor.mode)
+  )
+    return;
+  const call = actor.mode === "busy",
+    warn = actor.mode === "warning";
+  const lift = reduced ? 0 : Math.sin(actingTime(actor) * 7) * 6;
+  const elbow = [188, 254],
+    hand = call ? [195, 125] : warn ? [365, 178 + lift] : [280, 155 + lift];
+  limb(q, [157, 199], elbow, 56, "#413235", "#17151a");
+  limb(q, elbow, hand, 44, "#413235", "#17151a");
+  if (call) {
+    q.fillStyle = "#111520";
+    q.beginPath();
+    q.roundRect(183, 71, 34, 72, 8);
+    q.fill();
+    oval(q, 191, 82, 4, 4, "#7388a8");
+  }
+  mitt(q, ...hand, warn ? -0.28 : -0.85, warn);
+}
 function details(q, id, actor) {
   const t = actingTime(actor);
   speakPose(q, id, actor, t);
@@ -363,6 +417,7 @@ function details(q, id, actor) {
     q.restore();
   }
   if (id === 4) {
+    muffler(q, actor, t);
     // Cordless drill tucked against the customer's far arm.
     q.save();
     const lift = raiseDrill(actor, t);
@@ -507,6 +562,23 @@ function puppet(q, id, x, y, height, dir = 1, actor = null, look = null) {
       (id === 7 ||
         id === 2 ||
         (id === 0 && (actor.serving || actor.displayTime != null)));
+    const raised =
+      id === 1 &&
+      !emotion &&
+      !actor?.moving &&
+      ["notice", "busy", "warning"].includes(actor?.mode);
+    if (raised) {
+      q.save();
+      const silhouette = new Path2D();
+      silhouette.rect(0, 0, 443, 442);
+      silhouette.moveTo(1, 234);
+      silhouette.lineTo(130, 234);
+      silhouette.lineTo(166, 286);
+      silhouette.lineTo(184, 338);
+      silhouette.lineTo(1, 338);
+      silhouette.closePath();
+      q.clip(silhouette, "evenodd");
+    }
     if (lifted) {
       q.save();
       const mask = new Path2D();
@@ -515,7 +587,7 @@ function puppet(q, id, x, y, height, dir = 1, actor = null, look = null) {
       q.clip(mask, "evenodd");
     }
     q.drawImage(sheet, atlasX(id), atlasY(id), 443, 442, 0, 0, 443, 442);
-    if (lifted) q.restore();
+    if (lifted || raised) q.restore();
     if (!emotion) details(q, id, actor);
   };
   q.save();
@@ -563,6 +635,7 @@ function puppet(q, id, x, y, height, dir = 1, actor = null, look = null) {
     paint();
     if (look) playerDetails(q, look, paint, false);
     counterGesture(q, id, actor);
+    if (id === 1) supervisorPose(q, actor);
   }
   q.restore();
 }

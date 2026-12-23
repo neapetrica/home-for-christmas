@@ -186,7 +186,16 @@ function displayCast(t) {
     { displayTime: t, observing: true },
     { ...appearance(), hue: 310, hat: 2, glasses: true },
   );
-  patrol(1, 723, 970, 474, 179, 65, 123);
+  const buyer = {
+    displayTime: t,
+    mode: "pay",
+    type: 5,
+    x: 802,
+    until: t + 2.25 - (t % 2.25),
+  };
+  puppet(ctx, 5, 802, 455, 132, 1, buyer);
+  payCard(buyer, t);
+  patrol(1, 685, 1020, 478, 179, 65, 310);
   puppet(ctx, 3, 1140, 458, 146, -1, { displayTime: t });
   if (!reduced) breathCloud(t, 1140, 359, -1);
 }
@@ -705,6 +714,136 @@ const windowsAndLot = [
   [443, 67, 133, 78],
   [818, 57, 139, 65],
 ];
+// Snowy vestibule. The two leaves run on separate tracks behind the jambs.
+function entrance(t) {
+  if (!film && (camera.x > 263 || camera.y + camera.h < 250)) return;
+  const live = g && state !== "end" && !film;
+  const distance = live
+    ? g.clients.reduce((d, n) => Math.min(d, Math.abs(n.x - 135)), 200)
+    : 200;
+  const open = reduced
+    ? 0
+    : Math.round(clamp((110 - distance) / 65, 0, 1) * 8) / 8;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(53, 270, 166, 175);
+  ctx.clip();
+  ctx.fillStyle = "#32425e";
+  ctx.fillRect(53, 270, 166, 175);
+  if (ready(art[3])) ctx.drawImage(art[3], -8, 258, 482, 192);
+  ctx.fillStyle = "#819acf42";
+  ctx.fillRect(53, 270, 166, 175);
+  for (let i = 0; i < 35; i++) {
+    const x = 55 + ((i * 137 + t * 10) % 165),
+      y = 270 + ((i * 37 + t * (26 + (i % 12))) % 172);
+    oval(ctx, x, y, 1 + (i % 2), 1 + (i % 2), "#f1f6ffe0");
+  }
+  for (const d of [-1, 1]) {
+    ctx.save();
+    ctx.translate(136 + d * open * 66, 270);
+    ctx.scale(d, 1);
+    glassLeaf();
+    ctx.restore();
+  }
+  ctx.restore();
+  scenicPart("portal", 27, 237, 220, 224, (q) => {
+    for (const x of [18, 190]) {
+      q.fillStyle = "#241a1e";
+      q.fillRect(x, 26, 12, 181);
+      q.fillStyle = "#865236";
+      q.fillRect(x + 2, 29, 2, 178);
+      q.save();
+      q.translate(x + 17, 30);
+      q.rotate(Math.PI / 2);
+      garland(q, 130, 2);
+      q.restore();
+    }
+    q.fillStyle = "#20181a";
+    q.fillRect(20, 25, 181, 13);
+    q.fillStyle = "#70412c";
+    q.fillRect(20, 26, 181, 3);
+    q.save();
+    q.translate(6, 0);
+    garland(q, 206, 6);
+    q.restore();
+    q.save();
+    q.translate(109, 16);
+    q.scale(1.64, 1.52);
+    ribbon(q, 0, 0);
+    q.restore();
+    q.fillStyle = "#312526";
+    q.beginPath();
+    q.moveTo(24, 207);
+    q.lineTo(193, 207);
+    q.lineTo(202, 221);
+    q.lineTo(15, 221);
+    q.fill();
+    q.fillStyle = "#aa897866";
+    for (let i = 24; i < 198; i += 4) q.fillRect(i, 209, 1, 11);
+  });
+  if (open)
+    glow(
+      ctx,
+      136,
+      438,
+      100,
+      "rgba(177,208,255," + open * 0.35 + ")",
+      "#89aaff00",
+    );
+}
+function glassLeaf() {
+  const q = ctx;
+  q.fillStyle = "#36496866";
+  q.fillRect(0, 0, 84, 175);
+  q.fillStyle = "#d6ebff25";
+  q.beginPath();
+  q.moveTo(9, 86);
+  q.lineTo(65, 10);
+  q.lineTo(79, 10);
+  q.lineTo(9, 110);
+  q.fill();
+  q.strokeStyle = "#20191d";
+  q.lineWidth = 7;
+  q.strokeRect(3, 3, 78, 169);
+  q.strokeStyle = "#bf875c";
+  q.lineWidth = 1;
+  q.strokeRect(6, 6, 71, 163);
+  q.fillStyle = "#21191b";
+  q.fillRect(0, 89, 82, 6);
+  q.fillStyle = "#ad805d";
+  q.fillRect(2, 89, 78, 1.5);
+  q.fillStyle = "#130f13";
+  q.fillRect(9, 72, 7, 43);
+  q.fillStyle = "#d19863";
+  q.fillRect(10, 73, 2, 41);
+  for (let j = 0; j < 20; j++)
+    oval(q, 8 + 3.5 * j, 166, 3, 1 + (j % 4), "#d4dfec91");
+}
+// A foreground payment gesture follows the 2.25 second checkout beat.
+function payCard(n, t) {
+  if (n.mode !== "pay" || n.moving) return;
+  const u = reduced
+    ? 1
+    : clamp(Math.min((2.25 - n.until + t) * 2.5, (n.until - t) * 2.5), 0, 1);
+  const x = n.x + 23 + u * 23,
+    y = 401 - 29 * u;
+  const cloth = ["#594031", "#c88e39", "#862c29", "#28354a"][n.type - 4];
+  limb(ctx, [n.x + 7, 389], [n.x + 18, 404], 11, cloth, "#291c21");
+  limb(ctx, [n.x + 18, 404], [x, y], 10, cloth, "#291c21");
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(-0.16 - u * 0.24);
+  ctx.fillStyle = "#152433";
+  ctx.fillRect(-1, -10, 21, 14);
+  ctx.fillStyle = "#368581";
+  ctx.fillRect(0, -10, 19, 12);
+  ctx.fillStyle = "#ffe39b";
+  ctx.fillRect(12, -7, 4, 4);
+  oval(ctx, 0, 0, 6, 5, "#db9865");
+  ctx.restore();
+  if (u === 1) glow(ctx, x + 17, y - 8, 12, "#59ffb8ad", "#2cffa100");
+}
+
 function setLayer(t) {
   if (reduced) t = 0;
   if (ready(art[0])) ctx.drawImage(art[0], 0, 0, 1250, 500);
@@ -736,6 +875,7 @@ function setLayer(t) {
       }
     });
   ctx.restore();
+  entrance(t);
   if (!g?.usedWC || state === "end") {
     scenicPart("door", 1096, 66, 100, 154, door);
     badge("WC", 1145, 110);
@@ -780,6 +920,7 @@ function actors(t) {
   for (const n of g.clients)
     if (inCamera(n.x, 0))
       puppet(ctx, n.type, n.x, 455, n.type === 5 ? 128 : 138, n.d, n);
+  if (inCamera(802, 0)) for (const n of g.clients) payCard(n, t);
   const guest =
     !g.f &&
     !g.hidden &&

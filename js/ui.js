@@ -144,9 +144,64 @@ const taskButtons = [6, 2, 3].map((id, i) => {
     ][i],
   };
 });
+// Use the same route and arrival checks as an on-stage pickup.
+const supplies = document.createElement("details");
+supplies.id = "supplies";
+const supplyLabel = document.createElement("summary");
+const supplyList = document.createElement("div");
+supplies.append(supplyLabel, supplyList);
+shiftTasks.after(supplies);
+const supplyButtons = loot.map((item, k) => {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.onclick = () => {
+    if (state !== "play" || g.snow || g.inv.has(item.key)) return;
+    walkTo(item.f, item.x, lootStart + k);
+    refreshTasks();
+    c.scrollIntoView({ block: "nearest" });
+  };
+  supplyList.append(b);
+  return b;
+});
+function supplyStatus() {
+  setText(
+    supplyLabel,
+    tr("Colectează obiecte", "Collect items") +
+      " · " +
+      loot.filter((i) => g.inv.has(i.key)).length +
+      "/" +
+      loot.length,
+  );
+  supplyButtons.forEach((b, k) => {
+    const item = loot[k],
+      id = lootStart + k,
+      done = g.inv.has(item.key),
+      chosen = g.action === id || g.pending?.action === id;
+    const title = zoneName(item);
+    const label = (done ? "✓ " : chosen ? "➜ " : item.f ? "↑ " : "↓ ") + title;
+    if (b.textContent !== label) {
+      b.textContent = label;
+      b.dataset.status = done ? "done" : chosen ? "moving" : "ready";
+      b.setAttribute(
+        "aria-label",
+        title +
+          " · " +
+          (done
+            ? tr("Colectat", "Collected")
+            : chosen
+              ? tr("Pe drum", "On the way")
+              : item.f
+                ? tr("Etaj", "Upstairs")
+                : tr("Parter", "Ground floor")),
+      );
+    }
+    b.disabled = done || state !== "play";
+  });
+}
 function refreshTasks() {
-  shiftTasks.hidden = !!g.snow;
+  supplies.hidden = shiftTasks.hidden = !!g.snow;
   if (g.snow) return;
+  supplyStatus();
   for (const { id, b, short } of taskButtons) {
     const done = g.tasks.has(id);
     const active = !done && (g.action === id || g.pending?.action === id);
@@ -181,6 +236,7 @@ function renderUI() {
   }
   $("pause").disabled = false;
   modeHud();
+  if (g.snow) $("panel").hidden = true;
   if (g.mode === "snow") return;
   if (shiftTasks.lang !== document.documentElement.lang) {
     shiftTasks.lang = document.documentElement.lang;
