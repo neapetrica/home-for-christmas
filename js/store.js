@@ -188,6 +188,7 @@ function patrol(m, dt) {
     m.emoteEnd = 0;
     m.returning = false;
     if (travel(m, m.f ? 825 : 700, 90, dt) && !m.f) {
+        m.stairAt=g.t;
       m.f = 1;
       m.d = 1;
     }
@@ -235,6 +236,7 @@ function patrol(m, dt) {
   m.mode = "patrol";
   if (!travel(m, m.returning ? 700 : m.d > 0 ? 900 : 100, speed, dt)) return;
   if (m.returning) {
+    m.stairAt=g.t;
     m.f = 1 - m.f;
     m.returning = false;
   } else {

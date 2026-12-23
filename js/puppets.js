@@ -98,26 +98,186 @@ function leg(q, id, phase, far, drop, height) {
 }
 const atlasX = (id) => [0, 444, 887, 1331][id % 4];
 const atlasY = (id) => (id < 4 ? 0 : 444);
-function playerDetails(q, look, paint, expression) {
-  if (look.hue) {
-    q.save();
-    q.beginPath();
-    q.moveTo(225, 166);
-    q.lineTo(278, 199);
-    q.lineTo(283, 302);
-    q.lineTo(180, 303);
-    q.lineTo(201, 206);
-    q.clip();
-    if ("filter" in q) {
-      q.filter = "hue-rotate(" + look.hue + "deg)";
-      paint();
-    } else {
-      q.globalCompositeOperation = "color";
-      q.fillStyle = look.hue === 135 ? "#278b56" : "#306ac4";
-      q.fillRect(180, 166, 107, 139);
+// Separate the vest from the body so fabric shading never affects the face,
+// foreground arm or the background. Cache each tint once for mobile GPUs.
+const vestCache = new Map();
+function employeeVest(q, look, expression) {
+  const key = look.hue + ":" + expression;
+  if (!vestCache.has(key)) {
+    const tile = document.createElement("canvas");
+    tile.width = 443;
+    tile.height = 442;
+    const v = tile.getContext("2d");
+    v.drawImage(art[expression ? 2 : 1], 0, 0, 443, 442, 0, 0, 443, 442);
+    v.globalCompositeOperation = "source-atop";
+    const tint = { 135: "#146545", 215: "#194c94", 310: "#19283e" }[look.hue];
+    if (tint) {
+      v.fillStyle = tint;
+      v.globalAlpha = 0.89;
+      v.fillRect(0, 0, 443, 442);
+      v.globalAlpha = 0.7;
+      v.globalCompositeOperation = "soft-light";
+      v.drawImage(art[expression ? 2 : 1], 0, 0, 443, 442, 0, 0, 443, 442);
     }
+    vestCache.set(key, tile);
+  }
+  q.save();
+  q.beginPath();
+  if (expression) {
+    q.moveTo(182, 185);
+    q.lineTo(245, 190);
+    q.lineTo(278, 300);
+    q.lineTo(175, 300);
+  } else {
+    q.moveTo(177, 205);
+    q.quadraticCurveTo(180, 184, 211, 175);
+    q.lineTo(253, 204);
+    q.lineTo(262, 232);
+    q.lineTo(264, 296);
+    q.lineTo(203, 297);
+    q.lineTo(203, 254);
+    q.quadraticCurveTo(238, 178, 177, 205);
+    q.moveTo(266, 183);
+    q.lineTo(282, 199);
+    q.lineTo(287, 295);
+    q.lineTo(277, 294);
+  }
+  q.closePath();
+  q.clip();
+  q.drawImage(vestCache.get(key), 0, 0);
+  q.restore();
+  if (expression) return;
+  q.save();
+  q.translate(216, 207);
+  q.rotate(0.07);
+  q.fillStyle = "#b72921";
+  q.beginPath();
+  q.roundRect(0, 0, 40, 17, 3);
+  q.fill();
+  q.fillStyle = "#ffdfbc";
+  q.fillRect(5, 6, 6, 6);
+  q.fillRect(14, 7, 18, 3);
+  q.strokeStyle = "#b4a58c95";
+  q.lineWidth = 1.6;
+  q.setLineDash([3, 3]);
+  q.strokeRect(0, 0, 40, 17);
+  q.restore();
+  q.strokeStyle = "#cdc0a883";
+  q.lineWidth = 1.5;
+  q.beginPath();
+  q.roundRect(212, 250, 39, 33, 5);
+  q.stroke();
+  q.fillStyle = "#d8b15e";
+  q.fillRect(223, 226, 5, 24);
+  oval(q, 239, 235, 8, 7, "#adb5bd");
+  q.fillStyle = "#858996";
+  q.fillRect(236, 238, 5, 13);
+}
+const eyes = [
+  [
+    [254, 99, 10],
+    [280, 92, 6],
+  ],
+  [
+    [247, 82, 12],
+    [280, 76, 6],
+  ],
+  [
+    [259, 108, 11],
+    [288, 102, 6],
+  ],
+  [
+    [251, 105, 10],
+    [276, 100, 6],
+  ],
+  [
+    [266, 93, 9],
+    [290, 87, 6],
+  ],
+  [
+    [264, 105, 10],
+    [292, 102, 6],
+  ],
+  [
+    [254, 85, 8],
+    [276, 80, 5],
+  ],
+  [
+    [266, 78, 8],
+    [284, 74, 4],
+  ],
+];
+function details(q, id, actor) {
+  const t = actor && !reduced && !film ? Math.floor(g.t * 12) / 12 : 0;
+  if (
+    t &&
+    (t + id * 0.53 + (actor.ticket || 0) * 0.35) % (3.45 + id * 0.17) < 0.14
+  ) {
+    for (const [x, y, r] of eyes[id]) {
+      oval(q, x, y, r + 2, r + 2, "#d69d76");
+      q.beginPath();
+      q.moveTo(x - r, y);
+      q.quadraticCurveTo(x, y + 5, x + r, y);
+      q.lineWidth = 2.7;
+      q.strokeStyle = "#53321e";
+      q.stroke();
+    }
+  }
+  if (id === 1) {
+    q.save();
+    q.translate(233, 175);
+    q.rotate(0.22 * Math.sin(t * 5) * (actor?.moving ? 0.7 : 0.09));
+    q.strokeStyle = "#632728";
+    q.lineWidth = 5;
+    q.beginPath();
+    q.moveTo(-26, -13);
+    q.lineTo(23, 89);
+    q.lineTo(31, -3);
+    q.stroke();
+    q.translate(23, 89);
+    q.rotate(-0.16);
+    q.fillStyle = "#9f211e";
+    q.fillRect(-15, 0, 30, 39);
+    q.fillStyle = "#ffedd1";
+    q.fillRect(-13, 6, 26, 30);
+    q.fillStyle = "#332f39";
+    q.fillRect(-9, 10, 10, 12);
+    q.fillRect(-9, 26, 19, 3);
     q.restore();
   }
+  if (id === 4) {
+    // Cordless drill tucked against the customer's far arm.
+    q.save();
+    q.translate(288, 253);
+    q.rotate(-0.33 + 0.055 * Math.sin(t * 5));
+    const plastic = q.createLinearGradient(0, -33, 0, 14);
+    plastic.addColorStop(0, "#6eacaf");
+    plastic.addColorStop(0.24, "#215864");
+    plastic.addColorStop(1, "#122934");
+    q.fillStyle = "#212330";
+    q.fillRect(-6, 0, 24, 60);
+    q.fillRect(-19, 48, 53, 21);
+    q.fillRect(46, -26, 34, 32);
+    q.fillStyle = "#c7c1ad";
+    q.fillRect(80, -14, 31, 6);
+    q.fillStyle = plastic;
+    q.beginPath();
+    q.roundRect(-22, -34, 77, 47, 10);
+    q.fill();
+    q.fillStyle = "#de6629";
+    q.fillRect(17, 11, 10, 8);
+    q.fillStyle = "#202731";
+    for (let j = 0; j < 4; j++) q.fillRect(-16 + j * 6, -25, 3, 14);
+    q.fillStyle = "#e0b162";
+    q.fillRect(23, -19, 20, 6);
+    oval(q, -2, 32, 17, 19, "#bc805d");
+    oval(q, 5, 28, 12, 10, "#edb084");
+    q.restore();
+  }
+}
+
+function playerDetails(q, look, paint, expression) {
+  employeeVest(q, look, expression);
   q.save();
   if (expression) q.translate(-26, 6);
   costume(q, look, false);
@@ -175,7 +335,7 @@ function walkPose(q, id, actor, height, look, paint) {
   q.save();
   q.clip(arm);
   q.fillStyle = [
-    "#7b2624",
+    look?.hue === 310 ? "#18253b" : "#7b2624",
     "#282226",
     "#8a2924",
     "#1f2538",
@@ -207,8 +367,10 @@ function puppet(q, id, x, y, height, dir = 1, actor = null, look = null) {
   const emotion =
     reacting(actor) && ready(art[2]) && !(id === 0 && actor.moving);
   const sheet = emotion ? art[2] : art[1];
-  const paint = () =>
+  const paint = () => {
     q.drawImage(sheet, atlasX(id), atlasY(id), 443, 442, 0, 0, 443, 442);
+    if (!emotion) details(q, id, actor);
+  };
   q.save();
   q.translate(x, y);
   const spread =

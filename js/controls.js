@@ -1,4 +1,6 @@
-let lastFrame = -1;
+let lastFrame = -1,
+  swipe = null,
+  dragged = false;
 function loop(t) {
   let dt = last ? Math.max(0, Math.min(0.2, (t - last) / 1000)) : 0;
   last = t;
@@ -29,9 +31,14 @@ function loop(t) {
   requestAnimationFrame(loop);
 }
 $("start").onclick = start;
-$("stairs").onclick = stairs;
+$("stairs").onclick = () => {
+  if (state !== "play" || g.snow) return;
+  if (Math.abs(g.x - 700) < 100) stairs();
+  else walkTo(1 - g.f, 700, null, true);
+};
 $("hide").onclick = hide;
 function resetInput() {
+  swipe = null;
   keys = {};
   dir = 0;
 }
@@ -84,12 +91,43 @@ for (const id of options)
     saveSettings();
     localize();
   };
+// A horizontal drag steers until release. Let the browser own vertical
+// scrolling, pinching and pointer cancellation. A fresh tap still walks.
+c.onpointerdown = (e) => {
+  dragged = false;
+  if (state === "play" && !g.snow && e.isPrimary && e.pointerType === "touch") {
+    swipe = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  }
+};
+c.onpointermove = (e) => {
+  if (!swipe || e.pointerId !== swipe.id || state !== "play" || g.snow) return;
+  const dx = e.clientX - swipe.x;
+  if (
+    !dragged &&
+    (Math.abs(dx) < 15 || Math.abs(dx) < Math.abs(e.clientY - swipe.y))
+  )
+    return;
+  dragged = true;
+  dir = Math.abs(dx) < 10 ? 0 : Math.sign(dx);
+};
+c.onpointerup =
+  c.onpointercancel =
+  c.onlostpointercapture =
+    (e) => {
+      if (swipe?.id !== e.pointerId) return;
+      if (dragged) dir = 0;
+      swipe = null;
+    };
 c.onclick = (e) => {
+  if (dragged) {
+    dragged = false;
+    return;
+  }
   if (state !== "play") return;
   const r = c.getBoundingClientRect(),
     x = camera.x + ((e.clientX - r.left) * camera.w) / r.width,
     y = camera.y + ((e.clientY - r.top) * camera.h) / r.height,
-    f = zoomed && !g.snow ? g.f : y < 255 ? 1 : 0;
+    f = zoomed && !g.snow && !climbing(g) ? g.f : y < 255 ? 1 : 0;
   if (g.snow > 0) {
     hit(x, y);
     draw();

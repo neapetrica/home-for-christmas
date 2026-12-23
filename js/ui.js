@@ -1,4 +1,7 @@
 let message = ["", ""];
+// Keep all previous preference values. Only new players start in navy.
+$("uniform").add(new Option("", "310"));
+$("uniform").value = "310";
 const options = ["name", "difficulty", "uniform", "hat", "glasses", "voice"];
 function appearance() {
   return {
@@ -77,21 +80,25 @@ function localize() {
     missionTitle: tr("Sarcini și misiuni secrete", "Tasks and secret missions"),
     awardTitle: tr("Realizări", "Achievements"),
     help: tr(
-      "Apasă pe podea pentru mers sau pe un indicator pentru acțiune. A/D sau ←/→ pentru mers, W/S la scară, Spațiu lângă brad sau cutii pentru ascundere, Esc pentru pauză.",
-      "Tap the floor to walk or a marker to interact. A/D or ←/→ to walk, W/S at stairs, Space near the tree or crates to hide, Esc to pause.",
+      "Atinge podeaua sau glisează stânga/dreapta pentru mers. Apasă ↕ pentru a merge la scară și a schimba etajul. A/D sau ←/→ pentru mers, W/S la scară, Spațiu lângă brad sau cutii pentru ascundere, Esc pentru pauză.",
+      "Tap the floor or drag sideways to walk. Tap ↕ to walk to the stairs and change floors. A/D or ←/→ to walk, W/S at stairs, Space near the tree or crates to hide, Esc to pause.",
     ),
     log: tr(...message),
   };
   for (const [id, value] of Object.entries(labels)) $(id).textContent = value;
   for (const [id, words] of Object.entries({
     difficulty: tr("Ușor|Mediu|Dificil", "Easy|Normal|Hard"),
-    uniform: tr("Roșie|Verde|Albastră", "Red|Green|Blue"),
+    uniform: tr("Roșie|Verde|Albastră|Bleumarin", "Red|Green|Blue|Navy"),
     hat: tr("Fără|Moș|Lână", "None|Santa|Wool"),
   }))
     words
       .split("|")
       .forEach((word, i) => ($(id).options[i].textContent = word));
   modeUI();
+  $("stairs").title = tr(
+    "Mergi la scară și schimbă etajul",
+    "Walk to the stairs and switch floors",
+  );
   $("sound").title = tr("Sunet", "Sound");
   $("pause").title = tr("Pauză / continuă", "Pause / resume");
   $("zoom").title = tr("Zoom / vedere completă", "Zoom / overview");

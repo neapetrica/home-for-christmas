@@ -295,6 +295,7 @@ function stairs() {
     g.pending = null;
     g.action = null;
     sfx("stairs");
+      g.stairAt=g.t;
     g.f = 1 - g.f;
     g.x = g.target = 700;
     g.hidden = false;

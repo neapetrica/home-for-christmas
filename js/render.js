@@ -1,3 +1,135 @@
+// The stair pose is visual only: the simulation retains its original timings.
+function stairPhase(actor) {
+  if (reduced || actor.stairAt == null) return 1;
+  return clamp(Math.floor((g.t - actor.stairAt) * 12) / 7, 0, 1);
+}
+function climbing(actor) {
+  return stairPhase(actor) < 1;
+}
+function stagePose(actor) {
+  const step = stairPhase(actor);
+  if (step === 1)
+    return { x: actor.x, y: floor(actor.f), dir: actor.face || actor.d, actor };
+  const up = actor.f ? step : 1 - step;
+  return {
+    x: 700 + Math.sin(Math.PI * up) * 27 + (actor.x - 700) * step,
+    y: 463 - 239 * up - 5 * Math.abs(Math.sin(up * Math.PI * 3)),
+    dir: actor.f ? 1 : -1,
+    actor: { moving: true, distance: step * 246 },
+  };
+}
+function winterFloor(q) {
+  // Perspective grout lines and warm highlights reflected from the hanging lamps.
+  const stone = q.createLinearGradient(0, 0, 0, 52);
+  stone.addColorStop(0, "#82635144");
+  stone.addColorStop(0.4, "#e0c3ad77");
+  stone.addColorStop(1, "#735348a6");
+  q.fillStyle = stone;
+  q.fillRect(0, 0, 1250, 52);
+  for (let i = 0; i < 20; i++) {
+    const x = i * 68 - 15;
+    q.strokeStyle = "#38181375";
+    q.lineWidth = 1.3;
+    q.beginPath();
+    q.moveTo(x, 0);
+    q.lineTo(x + (x - 625) * 0.125, 52);
+    q.stroke();
+  }
+  for (const y of [2, 17, 38]) {
+    q.fillStyle = "#54342591";
+    q.fillRect(0, y, 1250, 1);
+    q.fillStyle = "#ffdda77a";
+    q.fillRect(0, y + 1, 1250, 1);
+  }
+  for (const x of [124, 315, 412, 505, 586, 850, 951, 1114]) {
+    q.save();
+    q.translate(x, 19);
+    q.scale(0.55, 1.3);
+    glow(q, 0, 0, 39, "#ffca73ad");
+    q.restore();
+  }
+  for (let i = 0; i < 130; i++) {
+    const x = 1043 + ((i * 19.23) % 208),
+      y = 6 + Math.sin(x * 0.05) * 5 + (x - 1040) * 0.05;
+    oval(
+      q,
+      x,
+      y + Math.sin(i) * 6,
+      6 + (i % 10),
+      2 + (i % 4),
+      i % 3 ? "#dce4efc4" : "#a5acc8ba",
+    );
+  }
+}
+function baskets(q) {
+  for (let j = 0; j < 4; j++) {
+    q.save();
+    q.translate(0, 21 - j * 6);
+    q.fillStyle = "#75170e";
+    q.beginPath();
+    q.moveTo(2, 1);
+    q.lineTo(42, 1);
+    q.lineTo(38, 28);
+    q.lineTo(7, 28);
+    q.fill();
+    for (let i = 0; i < 8; i++) {
+      q.fillStyle = "#ca3820";
+      q.fillRect(7 + i * 4, 2, 1.5, 24);
+    }
+    q.fillStyle = "#5d1510";
+    q.fillRect(1, 0, 42, 5);
+    q.fillStyle = "#ee5530";
+    q.fillRect(1, 0, 42, 2);
+    q.restore();
+  }
+}
+function gallery(q) {
+  const timber = q.createLinearGradient(0, 0, 0, 9);
+  timber.addColorStop(0, "#fed799");
+  timber.addColorStop(0.24, "#a5683b");
+  timber.addColorStop(0.57, "#6e371f");
+  timber.addColorStop(1, "#291912");
+  for (const [x, w] of [
+    [15, 630],
+    [757, 483],
+  ]) {
+    for (let i = x + 2; i < x + w; i += 25) {
+      const thick = (i - x - 2) % 125 === 0 ? 8 : 3.5;
+      q.fillStyle = "#321e19";
+      q.fillRect(i, 7, thick, 30);
+      q.fillStyle = "#ca8b555c";
+      q.fillRect(i, 7, 1.4, 29);
+    }
+    q.fillStyle = timber;
+    q.fillRect(x, 0, w, 9);
+  }
+}
+function storeDetails() {
+  scenicPart("floor", 0, 447, 1250, 52, winterFloor);
+  scenicPart("baskets", 604, 394, 45, 52, baskets);
+  // Warm, narrow overhead string lights with individual sockets.
+  scenicPart("wire", 0, 0, 1250, 60, (q) => {
+    for (const x of [35, 320, 680, 1060]) {
+      const width = x === 1060 ? 170 : x === 35 ? 270 : 348;
+      q.strokeStyle = "#201e19";
+      q.lineWidth = 2;
+      q.beginPath();
+      q.moveTo(x, 10);
+      q.quadraticCurveTo(x + width / 2, 47, x + width, 10);
+      q.stroke();
+      for (let i = 1; i < width / 19; i++) {
+        const p = (i * 19) / width,
+          lx = x + p * width,
+          ly = 15 + 74 * p * (1 - p);
+        q.fillStyle = "#29170c";
+        q.fillRect(lx - 1.6, ly - 5, 3.2, 5);
+        glow(q, lx, ly, 10, "#ffc467e6");
+        oval(q, lx, ly, 1.7, 2.7, "#ffefb0");
+      }
+    }
+  });
+}
+
 // Scenery in stage coordinates. Paint the individual sprigs, bulbs and
 // woodwork once. The drawing loop only changes their light and occlusion.
 const sceneryCache = new Map();
@@ -331,6 +463,7 @@ const windowsAndLot = [
 function setLayer(t) {
   if (reduced) t = 0;
   if (ready(art[0])) ctx.drawImage(art[0], 0, 0, 1250, 500);
+  storeDetails();
   fairyLights(t);
   // Snow behind glass and outside the shop
   ctx.save();
@@ -363,20 +496,22 @@ function setLayer(t) {
 }
 function inCamera(x, f) {
   return (
-    (!zoomed || f === g.f) && x > camera.x - 90 && x < camera.x + camera.w + 90
+    (!zoomed || f === g.f || climbing(g)) &&
+    x > camera.x - 90 &&
+    x < camera.x + camera.w + 90
   );
 }
 function actors(t) {
   if (!g || state === "end") {
     cashierLayer(null);
-    puppet(ctx, 1, 847, 221, 136, -1);
-    puppet(ctx, 0, 714, 462, 147, 1, false, appearance());
-    puppet(ctx, 4, 625, 459, 130);
-    puppet(ctx, 7, 1140, 458, 132, -1);
+    puppet(ctx, 1, 847, 221, 158, -1);
+    puppet(ctx, 0, 714, 462, 166, -1, false, appearance());
+    puppet(ctx, 4, 596, 459, 148);
+    puppet(ctx, 7, 1140, 458, 144, -1);
     return;
   }
   const m = g.manager;
-  if (!g.distraction) {
+  if (!g.distraction && !climbing(m)) {
     ctx.fillStyle = "#ffc56142";
     ctx.beginPath();
     ctx.moveTo(m.x, floor(m.f) - 101);
@@ -384,21 +519,26 @@ function actors(t) {
     ctx.lineTo(m.x + m.d * 190, floor(m.f));
     ctx.fill();
   }
-  if (inCamera(m.x, m.f)) puppet(ctx, 1, m.x, floor(m.f), 136, m.d, m);
+  const boss = stagePose(m),
+    player = stagePose(g);
+  if (inCamera(m.x, m.f) || climbing(m))
+    puppet(ctx, 1, boss.x, boss.y, 154, boss.dir, boss.actor);
   const alert = managerLines[m.mode];
-  if (alert)
+  if (alert && !climbing(m))
     badge(
       tr(...alert),
       m.x,
-      floor(m.f) - 158,
+      floor(m.f) - 175,
       m.mode === "warning" ? "#9b2519" : "#493320",
     );
   cashierLayer(g.cashier);
   if (g.level === 2 && inCamera(g.guard.x, 0))
-    puppet(ctx, 3, g.guard.x, 445, 122, g.guard.d, g.guard);
+    puppet(ctx, 3, g.guard.x, 445, 134, g.guard.d, g.guard);
   for (const n of g.clients)
-    if (inCamera(n.x, 0)) puppet(ctx, n.type, n.x, 455, 118, n.d, n);
-  puppet(ctx, 0, g.x, floor(g.f), 143, g.face, g, g);
+    if (inCamera(n.x, 0))
+      puppet(ctx, n.type, n.x, 455, n.type === 5 ? 128 : 138, n.d, n);
+  puppet(ctx, 0, player.x, player.y, 159, player.dir, player.actor, g);
+  if (climbing(g)) return;
   oval(ctx, g.x, floor(g.f), 25, 3, "#89ffca");
   const speakers = g.clients.filter(
     (n) =>
@@ -411,7 +551,7 @@ function actors(t) {
     badge(
       tr(...talking.line),
       talking.x,
-      !g.f && Math.abs(talking.x - g.x) < 200 ? 265 : 303,
+      !g.f && Math.abs(talking.x - g.x) < 200 ? 256 : 284,
       "#fff2dc",
       "#2b1f1b",
     );
@@ -419,13 +559,14 @@ function actors(t) {
     g.name,
     g.x,
     floor(g.f) -
-      (alert && g.f === m.f && Math.abs(g.x - m.x) < 195 ? 198 : 166),
+      (alert && g.f === m.f && Math.abs(g.x - m.x) < 195 ? 204 : 179),
     "#184637",
     "#fffbe7",
   );
 }
 function foreground(t) {
   if (reduced) t = 0;
+  scenicPart("rail", 0, 189, 1250, 37, gallery);
   // Front edge of the wooden gallery
   ctx.fillStyle = "#30161399";
   ctx.fillRect(0, 227, 1250, 5);
@@ -439,6 +580,22 @@ function foreground(t) {
       Math.sin(t * 2 + x) > 0 ? "#ffe9a4" : "#c78342",
     );
   if (!g || state === "end") return;
+  if (climbing(g)) return;
+  if (zoomed && g.f === g.manager.f && !g.distraction && !climbing(g.manager)) {
+    const left = g.manager.x < camera.x,
+      right = g.manager.x > camera.x + camera.w;
+    if (left || right) {
+      const label = tr("Șef", "Boss");
+      badge(
+        left ? "‹ " + label : label + " ›",
+        left ? camera.x + 39 : camera.x + camera.w - 39,
+        camera.y + 22,
+        "#812d1c",
+        "#fff4d8",
+        15,
+      );
+    }
+  }
   for (const item of loot) {
     if (g.inv.has(item.key) || (zoomed && item.f !== g.f)) continue;
     const y = floor(item.f) - 45;
@@ -583,7 +740,15 @@ function draw() {
   camera.h = close ? 264 : 500;
   camera.w = close ? (camera.h * c.width) / c.height : 1250;
   camera.x = close ? clamp(g.x - camera.w / 2, 0, 1250 - camera.w) : 0;
-  camera.y = close && !g.f ? 500 - camera.h : 0;
+  camera.y = close
+    ? (500 - camera.h) * (g.f ? 1 - stairPhase(g) : stairPhase(g))
+    : 0;
+  if (!active && phoneView() && innerHeight > innerWidth) {
+    camera.w = 625;
+    camera.h = 250;
+    camera.x = 400;
+    camera.y = 250;
+  }
   const rasterZoom = c.width / camera.w;
   ctx.setTransform(
     rasterZoom,
