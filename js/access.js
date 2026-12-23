@@ -50,17 +50,13 @@ function accessLabels() {
     document.querySelector('[data-dir="1"]'),
     tr("Mergi la dreapta", "Move right"),
   );
-  const voicesAvailable =
-    !!window.speechSynthesis && typeof SpeechSynthesisUtterance !== "undefined";
-  $("voice").disabled = !voicesAvailable;
-  if (!voicesAvailable) $("speech").textContent = tr("Fără voci", "No voices");
   $("motionLabel").textContent = tr("Redu mișcarea", "Reduce motion");
   $("contrastLabel").textContent = tr("Contrast ridicat", "High contrast");
   $("mixTitle").textContent = tr("Preferințe", "Preferences");
   $("routeTitle").textContent = tr("Destinații", "Destinations");
   $("routeHelp").textContent = tr(
-    "Alege unde vrei să mergi. La sosire apasă E pentru prima acțiune sau Tab pentru a alege.",
-    "Choose where to walk. On arrival press E for the first action or Tab to choose.",
+    "Alege unde vrei să mergi. La sosire folosește săgețile pentru a alege și Enter pentru a confirma.",
+    "Choose where to walk. On arrival use arrow keys to choose and Enter to confirm.",
   );
   for (const i of destinations) {
     const z = zones[i];
@@ -76,8 +72,8 @@ function accessLabels() {
   for (const b of $("sectors").children)
     nameControl(b, tr("Sectorul ", "Sector ") + b.textContent);
   $("help").textContent += tr(
-    " M deschide destinațiile. E execută prima acțiune disponibilă.",
-    " M opens destinations. E performs the first available action.",
+    " M deschide destinațiile. E deschide roata de decizii.",
+    " M opens destinations. E opens the decision wheel.",
   );
 }
 function sceneFocus() {
@@ -169,7 +165,7 @@ for (const i of destinations) {
   b.onclick = () => {
     const z = zones[i];
     $("routes").open = false;
-    walkTo(z.f, z.x);
+    visit(i);
     log("Mergi la " + z.ro, "Walking to " + z.en);
     c.scrollIntoView({ block: "nearest" });
   };

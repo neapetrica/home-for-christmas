@@ -50,6 +50,7 @@ function enterShop(n) {
   n.ticket = ++g.arrivals;
 }
 function reactCustomer(n, cause) {
+  murmur(n.kind);
   n.redirect = n.leaving = true;
   n.mode = "react";
   n.moving = false;

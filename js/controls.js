@@ -4,6 +4,11 @@ let lastFrame = -1,
 function loop(t) {
   let dt = last ? Math.max(0, Math.min(0.2, (t - last) / 1000)) : 0;
   last = t;
+  if (document.hidden || $("mixer").open) {
+    requestAnimationFrame(loop);
+    return;
+  }
+  if (choice.open) dt *= 0.1;
   if (
     state === "menu" &&
     !reduced &&
@@ -18,8 +23,10 @@ function loop(t) {
       draw(true);
     }
   }
-  if (state === "film") runFilm(dt);
-  else if (state === "play") {
+  if (state === "film") {
+    if (film.day) dayFilmTick(dt);
+    else runFilm(dt);
+  } else if (state === "play") {
     if (g.mode === "daily") {
       g.accumulator = (g.accumulator || 0) + dt;
       while (g.accumulator >= 1 / 60 && state === "play") {
@@ -35,12 +42,13 @@ function loop(t) {
       }
     }
   }
+  if (isDay() && state === "play") dayFrame(t);
   if (
     (state === "play" || state === "film") &&
-    Math.floor((t * 12) / 1000) !== lastFrame
+    Math.floor((t * (isDay() ? 30 : 12)) / 1000) !== lastFrame
   ) {
     draw();
-    lastFrame = Math.floor((t * 12) / 1000);
+    lastFrame = Math.floor((t * (isDay() ? 30 : 12)) / 1000);
   }
   requestAnimationFrame(loop);
 }
@@ -57,14 +65,17 @@ function resetInput() {
   dir = 0;
 }
 function pause() {
+  if (isDay()) {
+    dayOverlayClose();
+    saveDay();
+  }
+  if (choice.open) dismissChoice();
   if (!["paused", "play", "film"].includes(state)) return;
   state = state === "paused" ? (film ? "film" : "play") : "paused";
   setMix();
   $("caption").hidden = state !== "film";
   resetInput();
   last = 0;
-  if ("speechSynthesis" in window)
-    state === "paused" ? speechSynthesis.pause() : speechSynthesis.resume();
   localize();
   sceneFocus();
 }
@@ -77,7 +88,6 @@ $("lang").onclick = () => {
 };
 $("sound").onclick = () => {
   muted = !muted;
-  if (muted && "speechSynthesis" in window) speechSynthesis.cancel();
   if (muted) setMix();
   else {
     unlockSound();
@@ -96,12 +106,6 @@ $("zoom").onclick = () => {
 $("zoom").textContent = zoomed ? "−" : "＋";
 for (const id of options)
   $(id).onchange = () => {
-    if (id === "voice") {
-      if ($("voice").checked) {
-        muted = false;
-        unlockSound();
-      } else stopSpeech();
-    }
     saveSettings();
     localize();
   };
@@ -153,6 +157,7 @@ c.onclick = (e) => {
     x = camera.x + ((e.clientX - r.left) * camera.w) / r.width,
     y = camera.y + ((e.clientY - r.top) * camera.h) / r.height,
     f = zoomed && !g.snow && !climbing(g) ? g.f : y < 255 ? 1 : 0;
+  if (isDay()) return tapDay(x, y);
   if (g.snow > 0) {
     hit(x, y, (e.detail && pressedSnow) || g.onScreen || snowTarget());
     pressedSnow = null;
@@ -178,9 +183,14 @@ c.onclick = (e) => {
     : action == null
       ? clamp(x, 65, 1190)
       : zones[action].x;
-  walkTo(f, goal, action, change);
+  if (action != null) return visit(action);
+  const point = change
+    ? undefined
+    : markers.find((i) => zones[i].f === f && Math.abs(zones[i].x - goal) < 35);
+  walkTo(f, goal, point, change);
 };
 window.onkeydown = (e) => {
+  if (document.querySelector("dialog[open]")) return;
   if (
     $("mixer").open ||
     $("shareDialog").open ||
@@ -200,6 +210,7 @@ window.onkeydown = (e) => {
     return;
   }
   if (state !== "play") return;
+  if (isDay() && dayKeys(e, key)) return;
   if (g.snow) {
     if (/^[1-5]$/.test(key) && !e.repeat) throwAt(Number(key));
     return;
@@ -212,9 +223,7 @@ window.onkeydown = (e) => {
     return;
   }
   if (key === "e" && !e.repeat) {
-    renderUI();
-    const button = $("actions").querySelector("button:not([hidden]):enabled");
-    if (button) button.click();
+    if (nearby().length) openChoices();
     else log("Apropie-te de o destinație.", "Move closer to a destination.");
     return;
   }

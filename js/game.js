@@ -22,20 +22,7 @@ function say(n) {
   let a = personalities[n.kind].lines;
   n.line = a[Math.floor(random("lineSeed") * a.length)];
   n.talk = g.t + 4;
-  if (
-    !muted &&
-    mixer.voices > 0 &&
-    !film &&
-    $("voice").checked &&
-    !$("voice").disabled &&
-    "speechSynthesis" in window &&
-    !speechSynthesis.speaking
-  ) {
-    let u = new SpeechSynthesisUtterance(tr(...n.line));
-    u.lang = en ? "en-US" : "ro-RO";
-    u.volume = mixer.voices / 100;
-    speechSynthesis.speak(u);
-  }
+  murmur(n.kind);
 }
 let en = false,
   muted = false,
@@ -53,10 +40,14 @@ const tr = (a, b) => (en ? b : a);
 function log(a, b) {
   message = [a, b];
   $("log").textContent = tr(a, b);
+  if (isDay()) dayMessage(tr(a, b));
 }
-function start() {
+function start(force = false) {
+  if (force !== true && $("mode").value === "day" && readDay()) {
+    $("replaceDay").showModal();
+    return;
+  }
   film = null;
-  stopSpeech();
   unlockSound();
   resetInput();
   last = 0;
@@ -111,6 +102,17 @@ function start() {
   g.throws = 0;
   state = "play";
   $("overlay").classList.add("hidden");
+  if (isDay()) {
+    initDay(+$("minutes").value);
+    setDayView();
+    saveDay();
+    if (seenIntro()) {
+      localize();
+      sceneFocus();
+      dayMessage(dayHint());
+    } else startDayIntro();
+    return;
+  }
   log(
     "Managerul patrulează. Ai trei sarcini de terminat.",
     "Manager is patrolling. Finish three tasks.",
@@ -403,6 +405,10 @@ function perform(i) {
 }
 let uiTick = 0;
 function update(dt) {
+  if (isDay()) {
+    if (state === "play") dayTick(dt);
+    return;
+  }
   if (state !== "play") return;
   if (g.sus >= 100) return finish(false);
   if (g.mode === "snow") {
@@ -489,8 +495,8 @@ function update(dt) {
   if (g.action != null && Math.abs(g.target - g.x) < 0.01) {
     let i = g.action;
     g.action = null;
-    act(i);
-    if (state !== "play") return;
+    openChoices(i);
+    if (choice.open || state !== "play") return;
   }
   g.spawn -= dt;
   if (g.spawn <= 0 && (g.t < 300 || noDeadline()) && g.clients.length < 12) {
@@ -624,7 +630,6 @@ function finish(win) {
   resetInput();
   storeBest();
   captureResult(g.ending);
-  stopSpeech();
   sfx(win ? "win" : "loss");
   if (g.mode === "story") return roll(g.ending);
   $("overlay").classList.remove("hidden");

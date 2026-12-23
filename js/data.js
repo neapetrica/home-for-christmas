@@ -1,6 +1,6 @@
 const $ = (id) => document.getElementById(id),
-  c = $("cv"),
-  ctx = c.getContext("2d");
+  c = $("cv");
+let ctx = c.getContext("2d");
 const personalities = [
   {
     pat: 65,

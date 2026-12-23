@@ -490,7 +490,7 @@ function cashierLayer(actor) {
   ctx.clip();
   puppet(ctx, 2, x, 417, 125, actor?.moving ? actor.d : -1, actor);
   ctx.restore();
-  scenicPart("counter", 779, 323, 233, 64, (q) => {
+  scenicPart(isDay() ? "counterDay" : "counter", 779, 323, 233, 64, (q) => {
     const edge = q.createLinearGradient(0, 44, 0, 57);
     edge.addColorStop(0, "#ffca85");
     edge.addColorStop(0.21, "#a05a33");
@@ -514,6 +514,7 @@ function cashierLayer(actor) {
     q.fillStyle = "#ffe1a6";
     q.fillRect(2, 1, 35, 1);
     q.restore();
+    if (isDay()) return;
     q.fillStyle = "#daefff50";
     q.beginPath();
     q.roundRect(93, 20, 20, 25, 5);
@@ -858,6 +859,7 @@ function setLayer(t) {
   ctx.clip();
   if (!reduced)
     windowsAndLot.forEach(([left, top, w, h], i) => {
+      if (isDay() && i === 1) return;
       if (
         !film &&
         (left > camera.x + camera.w ||
@@ -875,10 +877,10 @@ function setLayer(t) {
       }
     });
   ctx.restore();
-  entrance(t);
+  if (!isDay()) entrance(t);
   if (!g?.usedWC || state === "end") {
     scenicPart("door", 1096, 66, 100, 154, door);
-    badge("WC", 1145, 110);
+    if (!isDay()) badge("WC", 1145, 110);
   }
 }
 function inCamera(x, f) {
@@ -983,7 +985,7 @@ function foreground(t) {
       2.4,
       Math.sin(t * 2 + x) > 0 ? "#ffe9a4" : "#c78342",
     );
-  if (!g || state === "end") return;
+  if (!g || state === "end" || isDay()) return;
   if (climbing(g)) return;
   if (zoomed && g.f === g.manager.f && !g.distraction && !climbing(g.manager)) {
     const left = g.manager.x < camera.x,
@@ -1000,46 +1002,10 @@ function foreground(t) {
       );
     }
   }
-  for (const item of loot) {
-    if (g.inv.has(item.key) || (zoomed && item.f !== g.f)) continue;
-    const y = floor(item.f) - 45;
-    if (
-      (Math.abs(g.x - item.x) > 58 || g.f !== item.f) &&
-      !(
-        item.f === 0 &&
-        Math.abs(g.cashier.x - item.x) < 45 &&
-        reacting(g.cashier)
-      )
-    )
-      marker(
-        lootStart + loot.indexOf(item),
-        item.f,
-        "+ " + zoneName(item),
-        item.x,
-        y,
-        "#ffdb91",
-        "#422910",
-        13,
-      );
-  }
   for (const i of markers) {
-    if (zoomed && zones[i].f !== g.f) continue;
     const z = zones[i];
-    marker(
-      i,
-      z.f,
-      (g.tasks.has(i) ? "✓ " : "") +
-        (i === 2
-          ? tr("Casa", "Till")
-          : i === 7
-            ? tr("Bomboane", "Candy")
-            : zoneName(z)),
-      markerX(i),
-      floor(z.f) + 17,
-      near(z) ? "#226147" : "#101d28ed",
-      "#fff0d6",
-      14,
-    );
+    if (zoomed && z.f !== g.f) continue;
+    pin(i, z.f, markerX(i), floor(z.f) + 17);
   }
   for (const f of zoomed ? [g.f] : [0, 1])
     marker("stairs", f, "↕", 700, floor(f) + 17);
@@ -1204,6 +1170,8 @@ function sizeScene(close = false) {
 }
 function draw(animatedMenu = false) {
   targets.length = 0;
+  if (film?.day) return drawDayFilm();
+  if (isDay()) return drawDayView();
   const active = g && state !== "end";
   const close = !!(active && zoomed && !g.snow && !film);
   sizeScene(close);

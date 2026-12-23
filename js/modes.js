@@ -1,9 +1,15 @@
 const modes = {
+  day: [
+    "Ajunul în magazin",
+    "Christmas Eve",
+    "24 decembrie. Dacă la 12:55 totul e gata, la ora unu suntem în drum spre casă.",
+    "December 24. If the store is ready at 12:55, we’re on our way home at one.",
+  ],
   classic: [
     "Tură clasică",
     "Classic shift",
-    "Termină cele trei sarcini, trimite clienții acasă și evită managerul. Poți pleca de la 17:20.",
-    "Finish three tasks, clear the store and avoid the manager. You can leave from 17:20.",
+    "Începe la raft. Alege un simbol și citește ce-ți trece prin minte. Cu trei sarcini gata și magazinul gol, poți pleca de la 17:20.",
+    "Start at the shelf. Select an icon to read your thoughts. Finish three tasks and leave from 17:20 once the shop is empty.",
   ],
   story: [
     "Poveste",
@@ -135,9 +141,12 @@ function resetLab() {
   renderUI();
 }
 function leaveShift() {
+  if (isDay() && state === "paused") {
+    saveDay();
+    $("stage").classList.remove("day-reel");
+  }
   if (state !== "paused") return;
   resetInput();
-  stopSpeech();
   if (film?.outro) {
     state = "film";
     cut();
@@ -218,7 +227,6 @@ function modeUI() {
   $("mixTitle").textContent = tr("Sunet", "Sound");
   $("musicLabel").textContent = tr("Muzică", "Music");
   $("effectsLabel").textContent = tr("Efecte", "Effects");
-  $("voicesLabel").textContent = tr("Voci", "Voices");
   $("closeMix").textContent = tr("Închide", "Close");
   $("muteMix").textContent = muted
     ? tr("Pornește sunetul", "Enable audio")

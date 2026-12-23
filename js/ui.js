@@ -2,7 +2,15 @@ let message = ["", ""];
 // Keep all previous preference values. Only new players start in navy.
 $("uniform").add(new Option("", "310"));
 $("uniform").value = "310";
-const options = ["name", "difficulty", "uniform", "hat", "glasses", "voice"];
+const options = [
+  "name",
+  "difficulty",
+  "uniform",
+  "hat",
+  "glasses",
+  "minutes",
+  "reaction",
+];
 function appearance() {
   return {
     name: $("name").value.trim() || "Alex",
@@ -62,15 +70,14 @@ function localize() {
         tr(" · Clienți redirecționați ", " · Redirected ") +
         g.redirect
       : tr(
-          "Termină cele trei sarcini, trimite clienții acasă și evită managerul. Poți pleca de la 17:20.",
-          "Finish three tasks, clear the store and avoid the manager. You can leave from 17:20.",
+          "Începe la raft. Alege un simbol și citește ce-ți trece prin minte. Cu trei sarcini gata și magazinul gol, poți pleca de la 17:20.",
+          "Start at the shelf. Select an icon to read your thoughts. Finish three tasks and leave from 17:20 once the shop is empty.",
         ),
     who: tr("Nume", "Name"),
     level: tr("Dificultate", "Difficulty"),
     outfit: tr("Vestă", "Vest"),
     cap: tr("Căciulă", "Hat"),
     specs: tr("Ochelari", "Glasses"),
-    speech: tr("Voci", "Voices"),
     start: end
       ? tr("Joacă din nou", "Play again")
       : tr("Începe tura", "Start shift"),
@@ -95,6 +102,7 @@ function localize() {
       .split("|")
       .forEach((word, i) => ($(id).options[i].textContent = word));
   modeUI();
+  dayMenu();
   $("stairs").title = tr(
     "Mergi la scară și schimbă etajul",
     "Walk to the stairs and switch floors",
@@ -108,28 +116,19 @@ function localize() {
   renderUI();
   draw();
 }
-zones.forEach((z, i) => {
-  let b = document.createElement("button");
-  b.id = "a" + i;
-  b.onclick = () => {
-    act(i);
-    if (state === "play" && (b.hidden || b.disabled)) sceneFocus();
-  };
-  $("actions").append(b);
-});
 const zoneName = (z) => tr(z.ro, z.en);
 // Shortcuts use exactly the same walk/arrival path as scene markers.
 const shiftTasks = document.createElement("div");
 shiftTasks.id = "shiftTasks";
 shiftTasks.setAttribute("role", "group");
-$("actions").after(shiftTasks);
+$("routes").append(shiftTasks);
 const taskButtons = [6, 2, 3].map((id, i) => {
   const b = document.createElement("button");
   b.type = "button";
   b.onclick = () => {
     if (state !== "play" || g.snow || g.tasks.has(id)) return;
     const z = zones[id];
-    walkTo(z.f, z.x, id);
+    visit(id);
     refreshTasks();
     c.scrollIntoView({ block: "nearest" });
   };
@@ -156,7 +155,7 @@ const supplyButtons = loot.map((item, k) => {
   b.type = "button";
   b.onclick = () => {
     if (state !== "play" || g.snow || g.inv.has(item.key)) return;
-    walkTo(item.f, item.x, lootStart + k);
+    visit(lootStart + k);
     refreshTasks();
     c.scrollIntoView({ block: "nearest" });
   };
@@ -221,12 +220,13 @@ function refreshTasks() {
         ? tr("Gata", "Done")
         : active
           ? tr("Pe drum", "On the way")
-          : tr("Mergi și execută", "Walk and perform"));
+          : tr("Mergi și alege", "Walk and choose"));
     b.setAttribute("aria-label", desc);
     b.title = desc;
   }
 }
 function renderUI() {
+  if (isDay()) return dayHUD();
   const active = state === "play" || state === "paused";
   $("panel").hidden = !active;
   describe();
@@ -258,41 +258,7 @@ function renderUI() {
   if (visible()) stats.push(["", tr("Te vede!", "Spotted!")]);
   updateStats(stats);
   setText($("hide"), g.hidden ? tr("Ieși", "Unhide") : tr("Ascunde", "Hide"));
-  zones.forEach((z, i) => {
-    const b = $("a" + i),
-      p = pranks[i - prankStart];
-    const missing = p?.[4] && !g.inv.has(p[4]);
-    const hidden = !!(
-      g.snow ||
-      !near(z) ||
-      g.tasks.has(i) ||
-      (i === 7 && (g.candy || g.usedWC)) ||
-      (i === 8 && (!g.candy || g.usedWC)) ||
-      (i === 27 && g.secret) ||
-      (i >= lootStart && i < prankStart && g.inv.has(z.key))
-    );
-    if (b.hidden !== hidden) b.hidden = hidden;
-    if (hidden) return;
-    const disabled = !!(
-      state !== "play" ||
-      g.cd[i] > g.t ||
-      missing ||
-      (i === 27 && g.chain.length < 3)
-    );
-    if (b.disabled !== disabled) b.disabled = disabled;
-    setText(
-      b,
-      (i >= lootStart && i < prankStart ? "+ " : "") +
-        zoneName(z) +
-        (g.cd[i] > g.t
-          ? " · " + Math.ceil(g.cd[i] - g.t) + "s"
-          : missing
-            ? " · " + zoneName(loot.find((l) => l.key === p[4]))
-            : i === 27 && !g.secret
-              ? " " + Math.min(3, g.chain.length) + "/3"
-              : ""),
-    );
-  });
+  if (!g.snow) guide();
   const names = loot.filter((a) => g.inv.has(a.key)).map(zoneName);
   if (g.candy) names.push(zoneName(zones[7]));
   setText(
@@ -338,5 +304,15 @@ function updateStats(rows) {
     if (el.firstChild.data !== label + " ") el.firstChild.data = label + " ";
     setText(el.lastChild, value);
     el.classList.toggle("danger", label === "");
+    const gauge = g.mode !== "snow" && [1, 2, 3].includes(i);
+    el.classList.toggle("gauge", gauge);
+    if (gauge) {
+      const amount = [0, g.sus, g.energy, (g.tasks.size * 100) / 3][i];
+      el.style.setProperty("--level", Math.floor(amount) + "%");
+      el.style.setProperty(
+        "--tint",
+        i === 1 ? "#ff8065" : i === 2 ? "#71e4b7" : "#ffcf78",
+      );
+    }
   });
 }

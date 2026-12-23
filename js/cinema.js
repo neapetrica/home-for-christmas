@@ -89,7 +89,6 @@ const scenes = {
 };
 function roll(key) {
   resetInput();
-  stopSpeech();
   film = { shots: scenes[key], time: 0, outro: typeof key === "number" };
   state = "film";
   $("overlay").classList.add("hidden");
@@ -99,6 +98,7 @@ function roll(key) {
   draw();
 }
 function cut() {
+  if (film?.day) return skipDayFilm();
   if (state !== "film") return;
   state = film.outro ? "end" : "play";
   film = null;

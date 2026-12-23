@@ -557,11 +557,12 @@ function puppet(q, id, x, y, height, dir = 1, actor = null, look = null) {
     const lifted =
       !emotion &&
       actor &&
-      (!actor.moving || id === 7) &&
+      (!actor.moving || id === 7 || actor.dayProp) &&
       !actor.observing &&
       (id === 7 ||
         id === 2 ||
-        (id === 0 && (actor.serving || actor.displayTime != null)));
+        (id === 0 &&
+          (actor.dayProp || actor.serving || actor.displayTime != null)));
     const raised =
       id === 1 &&
       !emotion &&

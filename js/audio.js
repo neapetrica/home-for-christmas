@@ -68,7 +68,7 @@ function compose() {
   });
   return { rate, samples };
 }
-const mixer = { music: 48, effects: 65, voices: 75 };
+const mixer = { music: 48, effects: 65 };
 try {
   const saved = JSON.parse(localStorage.getItem("hfc-mix-v1") || "{}");
   for (const key of Object.keys(mixer))
@@ -123,6 +123,8 @@ function unlockSound() {
   }
 }
 const cues = {
+  keyboard: [65, 68, 61],
+  printer: [52, 57, 52, 59],
   task: [62, 66, 69, 74],
   step: [42],
   door: [79, 86],
@@ -153,7 +155,11 @@ function sfx(key, transpose = 0) {
     document.hidden
   )
     return;
-  if (nativeMusic) return nativeEffect(key, transpose);
+  if (nativeMusic)
+    return nativeEffect(
+      { keyboard: "step", printer: "task" }[key] || key,
+      transpose,
+    );
   const notes = cues[key] || cues.pick;
   const step = key === "step";
   const now = audio.currentTime;
@@ -182,11 +188,55 @@ function sfx(key, transpose = 0) {
     o.stop(start + duration);
   });
 }
-function stopSpeech() {
-  if ("speechSynthesis" in window) {
-    speechSynthesis.cancel();
-    speechSynthesis.resume();
-  }
+// Short wordless reactions, soft pitch bends through a resonant filter.
+function murmur(kind) {
+  if ($("reaction").value === "2") return;
+  kind = kind % 4;
+  if (
+    !g ||
+    muted ||
+    !mixer.effects ||
+    film ||
+    state !== "play" ||
+    document.hidden ||
+    g.t < (g.nextMurmur || 1)
+  )
+    return;
+  g.nextMurmur = g.t + 2.6;
+  if (nativeMusic) return sfx("laugh", kind - 5);
+  if (!audio) return;
+  const pitch =
+      [140, 265, 185, 215][kind] * ($("reaction").value === "1" ? 0.78 : 1),
+    now = audio.currentTime;
+  const notes = [
+    [1, 0.82],
+    [1, 1.22],
+    [1.14, 0.91],
+    [1, 0.87, 1.12],
+  ][kind];
+  notes.forEach((ratio, i) => {
+    const start = now + i * 0.116,
+      osc = audio.createOscillator(),
+      gain = audio.createGain(),
+      filter = audio.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = pitch * 3.1;
+    filter.Q.value = 2;
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(pitch * ratio, start);
+    osc.frequency.exponentialRampToValueAtTime(
+      pitch * ratio * (i ? 0.84 : 1.13),
+      start + 0.13,
+    );
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.linearRampToValueAtTime(0.15, start + 0.041);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.18);
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(fxBus);
+    osc.start(start);
+    osc.stop(start + 0.2);
+  });
 }
 function volumeControls() {
   for (const key of Object.keys(mixer)) {
@@ -197,7 +247,6 @@ function volumeControls() {
       try {
         localStorage.setItem("hfc-mix-v1", JSON.stringify(mixer));
       } catch {}
-      if (key === "voices" && mixer.voices === 0) stopSpeech();
       setMix();
     };
     el.onchange = () => {
@@ -210,6 +259,10 @@ function volumeControls() {
 let rustle;
 function texture(key, time) {
   const params = {
+    wind: [550, 0.73, 0.11],
+    shop: [170, 0.7, 0.045],
+    keyboard: [2100, 0.1, 0.25],
+    printer: [720, 0.53, 0.2],
     step: [320, 0.105, 0.15],
     stairs: [550, 0.27, 0.12],
     hit: [1400, 0.18, 0.11],

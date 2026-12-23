@@ -30,6 +30,7 @@ function captureResult(ending) {
   });
 }
 function resultLines(r) {
+  if (r.mode === "day") return dayResultLines(r);
   const snow = r.mode === "snow",
     endless = r.mode === "endless";
   const won = !endless && r.ending < 2;
