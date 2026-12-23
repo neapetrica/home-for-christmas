@@ -1,3 +1,97 @@
+// Acting beats are tied to the simulation, except for the silent shop-window loop.
+function actingTime(actor) {
+  if (!actor || reduced) return 0;
+  if (actor.displayTime != null) return actor.displayTime;
+  return Math.floor((film ? film.time : g.t) * 12) / 12;
+}
+function talkingNow(actor, t) {
+  return (
+    !!actor &&
+    !!t &&
+    (actor.displayTime != null ? actor.speaking : actor.talk > g.t)
+  );
+}
+const mouths = [
+  [271, 136],
+  [292, 127],
+  [276, 143],
+  [270, 144],
+  [281, 132],
+  [276, 139],
+  [272, 121],
+  [280, 112],
+];
+function speakPose(q, id, actor, t) {
+  if (!talkingNow(actor, t)) return;
+  const [x, y] = mouths[id];
+  const open = [2, 5, 8, 4, 0, 3, 6, 0, 1][Math.floor(t * 12) % 9];
+  if (!open) return;
+  q.save();
+  q.translate(x, y);
+  q.rotate(-0.07);
+  oval(q, 0, 0, 13, open, "#4d201a");
+  oval(q, 1, open * 0.45, 7, open * 0.34, "#ce735e");
+  if (open >= 6) oval(q, 0, -open * 0.56, 9, 1.5, "#f9d99d");
+  q.restore();
+}
+function mitt(q, x, y, a, point) {
+  q.save();
+  q.translate(x, y);
+  q.rotate(a);
+  const skin = q.createRadialGradient(4, -9, 2, 1, -1, 25);
+  skin.addColorStop(0, "#ffd099");
+  skin.addColorStop(0.64, "#c5845e");
+  skin.addColorStop(1, "#81412c");
+  oval(q, 0, 0, 19, 16, skin);
+  if (point) oval(q, 15, -9, 20, 6, skin);
+  oval(q, 1, -12, 11, 6, skin);
+  for (let i = 0; i < 3; i++) oval(q, 10 - i * 2, -2 + i * 6, 10, 4.4, skin);
+  q.restore();
+}
+function counterGesture(q, id, actor) {
+  if (!actor || actor.moving || ![0, 2, 7].includes(id)) return;
+  const t = actingTime(actor),
+    clerk = id === 2,
+    parcel = id === 7;
+  const point = id === 0 && (actor.displayTime != null || actor.serving);
+  if (!(clerk || point || parcel)) return;
+  const lift = point
+    ? (actor.speaking ? 0.92 : 0.4) + 0.09 * Math.sin(t * 7)
+    : 0.55 + 0.25 * Math.sin(t * 5);
+  const sleeve = clerk ? "#a03833" : "#343748";
+  const shoulder = [clerk ? 259 : 263, 217];
+  const elbow = [292, 268];
+  const hand = parcel
+    ? [317, 272]
+    : [339, clerk ? 244 + lift * 21 : 270 - lift * 75];
+  limb(q, shoulder, elbow, 38, sleeve, "#211b25");
+  limb(q, elbow, hand, 31, sleeve, "#211b25");
+  if (parcel) {
+    q.save();
+    q.translate(291, 195 + Math.round(2 * Math.sin(t * 4)));
+    const kraft = q.createLinearGradient(0, 0, 94, 0);
+    kraft.addColorStop(0, "#e7aa68");
+    kraft.addColorStop(0.73, "#c3844c");
+    kraft.addColorStop(0.74, "#965329");
+    kraft.addColorStop(1, "#834425");
+    q.fillStyle = kraft;
+    q.fillRect(0, 0, 94, 84);
+    q.fillStyle = "#f5d399aa";
+    q.fillRect(25, 0, 13, 84);
+    q.fillStyle = "#6a3517";
+    q.fillRect(0, 1, 94, 2);
+    q.fillStyle = "#f4e3bf";
+    q.fillRect(42, 23, 20, 14);
+    q.restore();
+  }
+  mitt(q, hand[0], hand[1], point ? -0.48 : 0.06, point);
+}
+function raiseDrill(actor, t) {
+  if (!actor || actor.moving) return 0;
+  if (actor.displayTime != null) return 0.46 + 0.41 * Math.sin(t * 2.1);
+  return actor.mode === "browse" ? 0.45 + 0.38 * Math.sin(t * 2.8) : 0;
+}
+
 // Coordinates are in the local 443 x 442 cell of the original felt puppet.
 // hip, hem, trouser width, ankle, boot left/width, shoulder x/y, sleeve, hand bottom, stride
 const rigs = [
@@ -208,7 +302,8 @@ const eyes = [
   ],
 ];
 function details(q, id, actor) {
-  const t = actor && !reduced && !film ? Math.floor(g.t * 12) / 12 : 0;
+  const t = actingTime(actor);
+  speakPose(q, id, actor, t);
   if (
     t &&
     (t + id * 0.53 + (actor.ticket || 0) * 0.35) % (3.45 + id * 0.17) < 0.14
@@ -248,8 +343,17 @@ function details(q, id, actor) {
   if (id === 4) {
     // Cordless drill tucked against the customer's far arm.
     q.save();
-    q.translate(288, 253);
-    q.rotate(-0.33 + 0.055 * Math.sin(t * 5));
+    const lift = raiseDrill(actor, t);
+    limb(
+      q,
+      [270, 264],
+      [296 + 8 * lift, 279 - 54 * lift],
+      33,
+      "#846044",
+      "#341c19",
+    );
+    q.translate(288 + lift * 9, 253 - 54 * lift);
+    q.rotate(-0.33 + 0.055 * Math.sin(t * 5) + lift * 0.19);
     const plastic = q.createLinearGradient(0, -33, 0, 14);
     plastic.addColorStop(0, "#6eacaf");
     plastic.addColorStop(0.24, "#215864");
@@ -365,13 +469,33 @@ function walkPose(q, id, actor, height, look, paint) {
 function puppet(q, id, x, y, height, dir = 1, actor = null, look = null) {
   if (!ready(art[1])) return;
   const emotion =
-    reacting(actor) && ready(art[2]) && !(id === 0 && actor.moving);
+    actor?.displayTime == null &&
+    reacting(actor) &&
+    ready(art[2]) &&
+    !(id === 0 && actor.moving);
   const sheet = emotion ? art[2] : art[1];
   const paint = () => {
+    // Hide the baked resting hand when the far arm is articulated.
+    const lifted =
+      !emotion &&
+      actor &&
+      !actor.moving &&
+      (id === 7 ||
+        id === 2 ||
+        (id === 0 && (actor.serving || actor.displayTime != null)));
+    if (lifted) {
+      q.save();
+      const mask = new Path2D();
+      mask.rect(0, 0, 443, 442);
+      mask.rect(id === 0 ? 279 : id === 7 ? 273 : 269, 246, 150, 101);
+      q.clip(mask, "evenodd");
+    }
     q.drawImage(sheet, atlasX(id), atlasY(id), 443, 442, 0, 0, 443, 442);
+    if (lifted) q.restore();
     if (!emotion) details(q, id, actor);
   };
   q.save();
+  floorShadow(q, id, x, y, height);
   q.translate(x, y);
   const spread =
     actor?.moving && !reduced ? Math.abs(steps[gait(id, actor)][0]) : 0;
@@ -401,7 +525,7 @@ function puppet(q, id, x, y, height, dir = 1, actor = null, look = null) {
     if (actor && !reduced && !film) {
       // Stop-motion hold poses pivot at the boots, keeping the contact point fixed.
       const beat =
-        (Math.floor(g.t * 8) / 8) * (1.9 + id * 0.13) +
+        (Math.floor(actingTime(actor) * 8) / 8) * (1.9 + id * 0.13) +
         id +
         (actor.ticket || 0);
       const breath = Math.sin(beat);
@@ -414,6 +538,7 @@ function puppet(q, id, x, y, height, dir = 1, actor = null, look = null) {
     }
     paint();
     if (look) playerDetails(q, look, paint, false);
+    counterGesture(q, id, actor);
   }
   q.restore();
 }

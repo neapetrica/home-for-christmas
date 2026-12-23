@@ -118,6 +118,59 @@ zones.forEach((z, i) => {
   $("actions").append(b);
 });
 const zoneName = (z) => tr(z.ro, z.en);
+// Shortcuts use exactly the same walk/arrival path as scene markers.
+const shiftTasks = document.createElement("div");
+shiftTasks.id = "shiftTasks";
+shiftTasks.setAttribute("role", "group");
+$("actions").after(shiftTasks);
+const taskButtons = [6, 2, 3].map((id, i) => {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.onclick = () => {
+    if (state !== "play" || g.snow || g.tasks.has(id)) return;
+    const z = zones[id];
+    walkTo(z.f, z.x, id);
+    refreshTasks();
+    c.scrollIntoView({ block: "nearest" });
+  };
+  shiftTasks.append(b);
+  return {
+    id,
+    b,
+    short: [
+      ["Raft", "Shelf"],
+      ["Casă", "Till"],
+      ["Inventar", "Stock"],
+    ][i],
+  };
+});
+function refreshTasks() {
+  shiftTasks.hidden = !!g.snow;
+  if (g.snow) return;
+  for (const { id, b, short } of taskButtons) {
+    const done = g.tasks.has(id);
+    const active = !done && (g.action === id || g.pending?.action === id);
+    const status = done ? "done" : active ? "moving" : "ready";
+    const label = tr(...short);
+    const signature = label + status + state;
+    if (b.dataset.key === signature) continue;
+    b.dataset.key = signature;
+    b.dataset.status = status;
+    b.disabled = done || state !== "play";
+    b.textContent =
+      (done ? "✓ " : active ? "➜ " : zones[id].f ? "↑ " : "○ ") + label;
+    const desc =
+      zoneName(zones[id]) +
+      " · " +
+      (done
+        ? tr("Gata", "Done")
+        : active
+          ? tr("Pe drum", "On the way")
+          : tr("Mergi și execută", "Walk and perform"));
+    b.setAttribute("aria-label", desc);
+    b.title = desc;
+  }
+}
 function renderUI() {
   const active = state === "play" || state === "paused";
   $("panel").hidden = !active;
@@ -129,6 +182,14 @@ function renderUI() {
   $("pause").disabled = false;
   modeHud();
   if (g.mode === "snow") return;
+  if (shiftTasks.lang !== document.documentElement.lang) {
+    shiftTasks.lang = document.documentElement.lang;
+    shiftTasks.setAttribute(
+      "aria-label",
+      tr("Sarcini de închidere", "Closing tasks"),
+    );
+  }
+  refreshTasks();
   const stats = [
     ["◷", clock()],
     [tr("Suspiciune", "Suspicion"), Math.floor(g.sus) + "%"],

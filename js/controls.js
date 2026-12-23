@@ -4,6 +4,20 @@ let lastFrame = -1,
 function loop(t) {
   let dt = last ? Math.max(0, Math.min(0.2, (t - last) / 1000)) : 0;
   last = t;
+  if (
+    state === "menu" &&
+    !reduced &&
+    !document.hidden &&
+    !$("mixer").open &&
+    !$("shareDialog").open &&
+    !navigator.connection?.saveData
+  ) {
+    const frame = Math.floor(t * 0.008) / 8;
+    if (windowBeat !== frame) {
+      windowBeat = frame;
+      draw(true);
+    }
+  }
   if (state === "film") runFilm(dt);
   else if (state === "play") {
     if (g.mode === "daily") {
@@ -94,8 +108,17 @@ for (const id of options)
 // A horizontal drag steers until release. Let the browser own vertical
 // scrolling, pinching and pointer cancellation. A fresh tap still walks.
 c.onpointerdown = (e) => {
+  if (!e.isPrimary) {
+    if (swipe) {
+      dir = 0;
+      swipe = null;
+      dragged = true;
+    }
+    return;
+  }
   dragged = false;
   if (state === "play" && !g.snow && e.isPrimary && e.pointerType === "touch") {
+    c.setPointerCapture(e.pointerId);
     swipe = { id: e.pointerId, x: e.clientX, y: e.clientY };
   }
 };
@@ -133,21 +156,20 @@ c.onclick = (e) => {
     draw();
     return;
   }
-  const pickup = loot.findIndex(
-    (a) =>
-      !g.inv.has(a.key) &&
-      a.f === f &&
-      Math.abs(x - a.x) < 55 &&
-      Math.abs(y - floor(f) + 45) < 21,
-  );
-  const marker = Math.abs(y - floor(f) - 17) < 21;
-  const action =
-    pickup >= 0
-      ? lootStart + pickup
-      : marker
-        ? markers.find((i) => zones[i].f === f && Math.abs(markerX(i) - x) < 54)
-        : undefined;
-  const change = marker && Math.abs(x - 700) < 34;
+  // Hit-test only painted controls. Expanded tap areas pick the nearest centre.
+  const pad = phoneView() ? 12 : 4;
+  const target = targets
+    .filter(
+      (b) =>
+        b.f === f &&
+        Math.abs(x - b.x) <= b.w / 2 + pad &&
+        Math.abs(y - b.y) <= (phoneView() ? 24 : 20),
+    )
+    .sort(
+      (a, b) => Math.hypot(x - a.x, y - a.y) - Math.hypot(x - b.x, y - b.y),
+    )[0];
+  const change = target?.action === "stairs";
+  const action = change ? undefined : target?.action;
   const goal = change
     ? 700
     : action == null

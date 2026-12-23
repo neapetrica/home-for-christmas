@@ -1,3 +1,128 @@
+let windowBeat = 0;
+function pendant(q) {
+  // Turned metal shade, brass socket and a warm, shallow glass diffuser.
+  q.strokeStyle = "#291715";
+  q.lineWidth = 2;
+  q.beginPath();
+  q.moveTo(38, 0);
+  q.lineTo(38, 18);
+  q.stroke();
+  const bronze = q.createLinearGradient(10, 0, 66, 0);
+  for (const [p, color] of [
+    [0, "#160f13"],
+    [0.23, "#684832"],
+    [0.36, "#96714f"],
+    [0.53, "#48332c"],
+    [0.85, "#25181a"],
+    [1, "#98734e"],
+  ])
+    bronze.addColorStop(p, color);
+  q.fillStyle = bronze;
+  q.fillRect(31, 13, 14, 12);
+  q.beginPath();
+  q.moveTo(10, 39);
+  q.bezierCurveTo(15, 15, 61, 15, 66, 39);
+  q.closePath();
+  q.fill();
+  oval(q, 38, 39, 28, 5, "#af6129");
+  oval(q, 38, 39, 26, 3.8, "#ffdf88");
+  oval(q, 38, 39, 19, 3.2, "#fffde4");
+  glow(q, 38, 41, 33, "#ffc46eaa");
+}
+function stageLighting() {
+  const warm = [
+    [212, 46],
+    [510, 73],
+    [880, 46],
+    [310, 282],
+    [411, 282],
+    [503, 282],
+  ];
+  for (const [x, y] of warm) {
+    if (
+      !film &&
+      (x + 90 < camera.x ||
+        x - 90 > camera.x + camera.w ||
+        y > camera.y + camera.h ||
+        y + 182 < camera.y)
+    )
+      continue;
+    scenicPart("pendant", x - 38, y - 39, 76, 71, pendant);
+    scenicPart("beam", x - 83, y, 166, 182, (q) => {
+      const pool = q.createLinearGradient(0, 0, 0, 182);
+      pool.addColorStop(0, "#ffd58943");
+      pool.addColorStop(0.4, "#ffbd681f");
+      pool.addColorStop(1, "#f4b24e00");
+      q.fillStyle = pool;
+      q.beginPath();
+      q.moveTo(61, 1);
+      q.lineTo(105, 1);
+      q.lineTo(166, 182);
+      q.lineTo(0, 182);
+      q.fill();
+    });
+  }
+  // Blue hour through the front door and an icy rim at the edge of the lot.
+  scenicPart("frost", 1047, 249, 203, 220, (q) => {
+    const dusk = q.createLinearGradient(0, 0, 185, 0);
+    dusk.addColorStop(0, "#445eab00");
+    dusk.addColorStop(1, "#263d7459");
+    q.fillStyle = dusk;
+    q.fillRect(0, 0, 203, 212);
+    for (let i = 0; i < 40; i++) {
+      const x = 12 + i * 5,
+        y = 2 + ((i * 17) % 6);
+      oval(q, x, y, 9, 5, i % 2 ? "#dedcea" : "#c7cddd");
+      if (i % 4 === 0) {
+        q.fillStyle = "#eff9ffbd";
+        q.beginPath();
+        q.moveTo(x - 3, y);
+        q.lineTo(x + 2, y);
+        q.lineTo(x, y + 13 + (i % 15));
+        q.fill();
+      }
+    }
+    glow(q, 65, 41, 41, "#ffe7a890");
+  });
+}
+function displayCast(t) {
+  const phase = t % 7;
+  const clerk = { x: 893, d: -1, displayTime: t };
+  const seller = {
+    displayTime: t,
+    speaking: phase > 3.2 && phase < 6.4,
+    serving: true,
+  };
+  const visitor = { displayTime: t, speaking: phase < 3 };
+  cashierLayer(clerk);
+  puppet(ctx, 1, 847, 221, 158, -1, { displayTime: t });
+  puppet(ctx, 4, 595, 459, 148, 1, visitor);
+  puppet(ctx, 0, 718, 462, 166, -1, seller, appearance());
+  puppet(ctx, 7, 1140, 458, 144, -1, { displayTime: t });
+}
+function floorShadow(q, id, x, y, height) {
+  if (highContrast || y < 440 || q !== ctx || film) return;
+  const side = x < 600 ? 0.62 : -0.52;
+  q.save();
+  q.translate(x, y);
+  q.transform(1, 0, side, -0.26, 0, 0);
+  q.globalAlpha = 0.16;
+  const scale = height / 430;
+  q.scale(scale, scale);
+  q.drawImage(
+    art[1],
+    atlasX(id),
+    atlasY(id),
+    443,
+    442,
+    -rigs[id][0],
+    -434,
+    443,
+    442,
+  );
+  q.restore();
+}
+
 // The stair pose is visual only: the simulation retains its original timings.
 function stairPhase(actor) {
   if (reduced || actor.stairAt == null) return 1;
@@ -134,6 +259,14 @@ function storeDetails() {
 // woodwork once. The drawing loop only changes their light and occlusion.
 const sceneryCache = new Map();
 function scenicPart(key, x, y, w, h, paint) {
+  if (
+    !film &&
+    (x + w < camera.x ||
+      x > camera.x + camera.w ||
+      y + h < camera.y ||
+      y > camera.y + camera.h)
+  )
+    return;
   let tile = sceneryCache.get(key);
   if (!tile) {
     tile = document.createElement("canvas");
@@ -299,6 +432,19 @@ function cashierLayer(actor) {
     q.fillRect(96, 23, 2, 18);
   });
   scenicPart("till", 786, 373, 219, 57, (q) => garland(q, 219, 17));
+  if (actor?.receiptAt != null && g.t - actor.receiptAt < 1.6) {
+    const age = Math.floor((g.t - actor.receiptAt) * 12) / 12;
+    const h = reduced ? 24 : Math.min(24, 5 + age * 38);
+    ctx.save();
+    ctx.translate(856, 368);
+    ctx.rotate(-0.08);
+    ctx.fillStyle = "#fff3cf";
+    ctx.fillRect(-6, -h, 12, h);
+    ctx.fillStyle = "#775849";
+    for (let i = 3; i < h - 1; i += 3)
+      ctx.fillRect(-4, i - h, i % 2 ? 7 : 5, 1);
+    ctx.restore();
+  }
 }
 function fairyLights(t) {
   scenicPart("stairs", 680, 217, 380, 46, (q) => garland(q, 380, 11));
@@ -413,6 +559,12 @@ function badge(text, x, y, bg = "#102432ed", color = "#fff1cf", size = 15) {
   ctx.textAlign = "center";
   ctx.fillStyle = color;
   ctx.fillText(text, x, y + 5, w - 14);
+  return { x, y, w };
+}
+const targets = [];
+function marker(action, f, ...args) {
+  const box = badge(...args);
+  if (box) targets.push({ ...box, action, f });
 }
 function costume(q, look, stride) {
   if (look.glasses) {
@@ -465,6 +617,7 @@ function setLayer(t) {
   if (ready(art[0])) ctx.drawImage(art[0], 0, 0, 1250, 500);
   storeDetails();
   fairyLights(t);
+  stageLighting();
   // Snow behind glass and outside the shop
   ctx.save();
   ctx.beginPath();
@@ -503,11 +656,7 @@ function inCamera(x, f) {
 }
 function actors(t) {
   if (!g || state === "end") {
-    cashierLayer(null);
-    puppet(ctx, 1, 847, 221, 158, -1);
-    puppet(ctx, 0, 714, 462, 166, -1, false, appearance());
-    puppet(ctx, 4, 596, 459, 148);
-    puppet(ctx, 7, 1140, 458, 144, -1);
+    displayCast(reduced ? 0 : t);
     return;
   }
   const m = g.manager;
@@ -537,6 +686,26 @@ function actors(t) {
   for (const n of g.clients)
     if (inCamera(n.x, 0))
       puppet(ctx, n.type, n.x, 455, n.type === 5 ? 128 : 138, n.d, n);
+  const guest =
+    !g.f &&
+    !g.hidden &&
+    !g.moving &&
+    !climbing(g) &&
+    g.clients.find(
+      (n) =>
+        !n.leaving &&
+        n.talk > t &&
+        Math.abs(n.x - g.x) < 139 &&
+        Math.abs(n.x - g.x) > 47,
+    );
+  if (guest) {
+    player.dir = Math.sign(guest.x - g.x);
+    player.actor = {
+      ...player.actor,
+      serving: true,
+      speaking: guest.talk - t < 1,
+    };
+  }
   puppet(ctx, 0, player.x, player.y, 159, player.dir, player.actor, g);
   if (climbing(g)) return;
   oval(ctx, g.x, floor(g.f), 25, 3, "#89ffca");
@@ -547,11 +716,11 @@ function actors(t) {
   );
   const talking =
     speakers.find((n) => reacting(n)) || speakers.find((n) => n.talk > t);
-  if (talking)
+  if (talking && !(alert && !m.f && Math.abs(talking.x - m.x) < 175))
     badge(
       tr(...talking.line),
       talking.x,
-      !g.f && Math.abs(talking.x - g.x) < 200 ? 256 : 284,
+      !g.f && Math.abs(talking.x - g.x) < 200 ? 256 : 289,
       "#fff2dc",
       "#2b1f1b",
     );
@@ -607,12 +776,23 @@ function foreground(t) {
         reacting(g.cashier)
       )
     )
-      badge("+ " + zoneName(item), item.x, y, "#ffdb91", "#422910", 13);
+      marker(
+        lootStart + loot.indexOf(item),
+        item.f,
+        "+ " + zoneName(item),
+        item.x,
+        y,
+        "#ffdb91",
+        "#422910",
+        13,
+      );
   }
   for (const i of markers) {
     if (zoomed && zones[i].f !== g.f) continue;
     const z = zones[i];
-    badge(
+    marker(
+      i,
+      z.f,
       (g.tasks.has(i) ? "✓ " : "") +
         (i === 2
           ? tr("Casa", "Till")
@@ -626,7 +806,8 @@ function foreground(t) {
       14,
     );
   }
-  for (const f of zoomed ? [g.f] : [0, 1]) badge("↕", 700, floor(f) + 17);
+  for (const f of zoomed ? [g.f] : [0, 1])
+    marker("stairs", f, "↕", 700, floor(f) + 17);
   for (const a of g.fx) {
     const age = g.t - a.t;
     ctx.save();
@@ -732,7 +913,8 @@ function sizeScene(close = false) {
   }
   rasterScale = width / 1250;
 }
-function draw() {
+function draw(animatedMenu = false) {
+  targets.length = 0;
   const active = g && state !== "end";
   const close = !!(active && zoomed && !g.snow && !film);
   sizeScene(close);
@@ -759,14 +941,14 @@ function draw() {
     -camera.y * rasterZoom,
   );
   ctx.clearRect(0, 0, 1250, 500);
-  const t = Math.floor((g?.t || 0) * 12) / 12;
+  const t = active ? Math.floor(g.t * 12) / 12 : windowBeat;
   if (active && g.snow) return drawSnow();
   setLayer(t);
   actors(t);
   atmosphere(t);
   lightFrame();
   foreground(t);
-  if (!active) {
+  if (!active && !animatedMenu) {
     preview.clearRect(0, 0, 180, 260);
     puppet(preview, 0, 90, 244, 207, 1, false, appearance());
   }
