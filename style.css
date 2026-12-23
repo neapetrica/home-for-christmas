@@ -998,3 +998,22 @@ nav button {
     margin-bottom: 3px;
   }
 }
+
+#sectors button {
+  flex: 1 1 0;
+  max-width: 90px;
+  min-height: 54px;
+  font-size: 1.15rem;
+  touch-action: manipulation;
+}
+#sectors button[aria-current="true"] {
+  background: #ffe4a3;
+  color: #381910;
+  border: 3px double #77271b;
+  text-decoration: underline;
+}
+@media (max-width: 600px) {
+  #snowPanel { padding: 8px 4px; }
+  #sectors { flex-wrap: nowrap; gap: 4px; }
+  #sectors button { min-width: 44px; padding: 0; }
+}
