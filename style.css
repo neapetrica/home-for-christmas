@@ -874,3 +874,69 @@ nav button {
     width: 100%;
   }
 }
+
+/* 1.2 · thumb controls and phone sizing */
+#cv {
+  touch-action: pan-y pinch-zoom;
+}
+#stairs {
+  color: var(--amber);
+  border-color: #e4b46c96;
+}
+@media (max-width: 600px) {
+  #controls {
+    grid-template-columns: 1fr 1fr minmax(54px, auto) minmax(64px, auto) 44px;
+  }
+  #controls button[data-dir] {
+    font-size: 20px;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  #actions button {
+    min-height: 47px;
+    font-size: 13px;
+  }
+  #overlay .fields select,
+  #name {
+    font-size: 16px;
+    padding-inline: 5px;
+  }
+  #stats span {
+    font-variant-numeric: tabular-nums;
+  }
+  #stage:has(#overlay.hidden) {
+    border-radius: 11px;
+  }
+  #sectors button {
+    min-height: 50px;
+  }
+  #controls button,
+  #actions button {
+    touch-action: manipulation;
+  }
+  #controls button[data-dir] {
+    touch-action: none;
+  }
+}
+@media (max-width: 360px) {
+  #overlay .sheet {
+    grid-template-columns: 23% 1fr;
+  }
+  #overlay #preview {
+    width: 100%;
+    height: auto;
+    align-self: center;
+  }
+  #stats span {
+    font-size: 10px;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  #panel #actions {
+    scroll-snap-type: x proximity;
+    scrollbar-width: thin;
+  }
+  #panel #actions button {
+    scroll-snap-align: start;
+  }
+}
