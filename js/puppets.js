@@ -126,13 +126,16 @@ function playerDetails(q, look, paint, expression) {
 function walkPose(q, id, actor, height, look, paint) {
   const phase = gait(id, actor);
   const [cx, hem, w, , , , sx, sy, sw, end] = rigs[id];
-  const drop = [1, 7, 0, -4][phase % 4];
+  const drop =
+    [1, 7, 0, -4][phase % 4] * [1, 1.3, 0.55, 0.8, 0.82, 1.2, 0.65, 1.45][id];
   const swing = steps[phase][0];
   leg(q, id, (phase + 4) % 8, true, drop, height);
   leg(q, id, phase, false, drop, height);
   q.save();
   q.translate(cx, hem + drop);
-  q.rotate(0.025 * swing - 0.035);
+  q.rotate(
+    0.025 * swing - [0.042, 0.008, 0.02, 0.012, 0.06, 0.036, 0.078, 0.05][id],
+  );
   q.translate(-cx, -hem);
   // Clip the torso at the jacket hem, with the distant hand still visible.
   q.save();
@@ -192,7 +195,7 @@ function walkPose(q, id, actor, height, look, paint) {
   q.restore();
   q.save();
   q.translate(sx, sy);
-  q.rotate(swing * (id === 6 ? 0.21 : 0.35));
+  q.rotate(swing * [0.36, 0.43, 0.18, 0.27, 0.28, 0.32, 0.18, 0.46][id]);
   q.translate(-sx, -sy);
   q.clip(arm);
   paint();
@@ -208,7 +211,10 @@ function puppet(q, id, x, y, height, dir = 1, actor = null, look = null) {
     q.drawImage(sheet, atlasX(id), atlasY(id), 443, 442, 0, 0, 443, 442);
   q.save();
   q.translate(x, y);
-  oval(q, 0, 0, height * 0.33, 6, "#160d0a99");
+  const spread =
+    actor?.moving && !reduced ? Math.abs(steps[gait(id, actor)][0]) : 0;
+  oval(q, 0, 1, height * (0.25 + 0.08 * spread), 5, "#160d0a78");
+  oval(q, -2, 0, height * (0.15 + 0.07 * spread), 2.8, "#160e12b0");
   if (look?.hidden) q.globalAlpha = highContrast ? 0.75 : 0.42;
   q.scale((dir * height) / 430, height / 430);
   q.translate(-rigs[id][0], -434);
@@ -218,12 +224,32 @@ function puppet(q, id, x, y, height, dir = 1, actor = null, look = null) {
       Math.PI * clamp(elapsed / (actor.emoteEnd - actor.emoteAt), 0, 1),
     );
     const jump = reduced ? 0 : [10, 0, 8, 2, 0, 16, 6, 24][id];
-    q.translate(0, -jump * impulse - 3);
+    if (!reduced) {
+      q.translate(rigs[id][0], 434 - jump * impulse);
+      q.rotate(
+        impulse * [0.055, -0.068, 0.06, -0.045, 0.075, -0.09, 0.05, -0.09][id],
+      );
+      q.translate(-rigs[id][0], -434);
+    }
     paint();
     if (look) playerDetails(q, look, paint, true);
   } else if (actor?.moving && !reduced)
     walkPose(q, id, actor, height, look, paint);
   else {
+    if (actor && !reduced && !film) {
+      // Stop-motion hold poses pivot at the boots, keeping the contact point fixed.
+      const beat =
+        (Math.floor(g.t * 8) / 8) * (1.9 + id * 0.13) +
+        id +
+        (actor.ticket || 0);
+      const breath = Math.sin(beat);
+      const lean =
+        id === 1 && actor.mode === "notice" ? 0.045 : id === 2 ? 0.016 : 0.009;
+      q.translate(rigs[id][0], 434);
+      q.rotate(lean * Math.sin(beat * 0.68));
+      q.scale(1, 1 + 0.008 * breath);
+      q.translate(-rigs[id][0], -434);
+    }
     paint();
     if (look) playerDetails(q, look, paint, false);
   }

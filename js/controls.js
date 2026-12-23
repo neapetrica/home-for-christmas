@@ -66,6 +66,7 @@ $("sound").onclick = () => {
   saveSettings();
 };
 $("zoom").onclick = () => {
+  manualZoom = true;
   zoomed = !zoomed;
   $("zoom").setAttribute("aria-pressed", String(zoomed));
   $("zoom").textContent = zoomed ? "−" : "＋";
@@ -88,7 +89,7 @@ c.onclick = (e) => {
   const r = c.getBoundingClientRect(),
     x = camera.x + ((e.clientX - r.left) * camera.w) / r.width,
     y = camera.y + ((e.clientY - r.top) * camera.h) / r.height,
-    f = y < 255 ? 1 : 0;
+    f = zoomed && !g.snow ? g.f : y < 255 ? 1 : 0;
   if (g.snow > 0) {
     hit(x, y);
     draw();
@@ -168,21 +169,33 @@ window.onkeyup = (e) => {
   keys[e.key.length === 1 ? e.key.toLowerCase() : e.key] = false;
 };
 document.querySelectorAll("[data-dir]").forEach((b) => {
+  let pressedAt, origin;
   b.onclick = (e) => {
     if (e.detail === 0 && state === "play" && !g.snow)
       walkTo(g.f, clamp(g.x + 55 * Number(b.dataset.dir), 65, 1190));
   };
   b.onpointerdown = (e) => {
-    if (state === "play" && !g.snow && e.isPrimary) {
+    if (state === "play" && !g.snow && e.isPrimary && e.button === 0) {
       b.setPointerCapture(e.pointerId);
+      pressedAt = e.timeStamp;
+      origin = g.x;
       dir = +b.dataset.dir;
     }
   };
   b.onpointerup =
     b.onpointercancel =
     b.onlostpointercapture =
-      () => {
-        if (dir === +b.dataset.dir) dir = 0;
+      (e) => {
+        if (dir !== +b.dataset.dir || !e.isPrimary) return;
+        const step = dir;
+        dir = 0;
+        if (
+          e.type === "pointerup" &&
+          e.timeStamp - pressedAt < 150 &&
+          state === "play" &&
+          !g.snow
+        )
+          walkTo(g.f, clamp(origin + step * 30, 65, 1190));
       };
 });
 window.addEventListener("blur", resetInput);
@@ -221,7 +234,11 @@ for (const img of art)
     if (state !== "play") draw();
   });
 window.addEventListener("resize", () => {
-  sizeScene();
+  if (!manualZoom) {
+    zoomed = phoneView();
+    $("zoom").textContent = zoomed ? "−" : "＋";
+    $("zoom").setAttribute("aria-pressed", String(zoomed));
+  }
   draw();
 });
 volumeControls();

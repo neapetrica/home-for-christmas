@@ -153,7 +153,7 @@ function drawFilm() {
         emoteEnd: g.t + 1,
       });
     else {
-      puppet(ctx, 2, 858, 447, 121, -1);
+      cashierLayer(null);
       puppet(
         ctx,
         0,
