@@ -940,3 +940,61 @@ nav button {
     scroll-snap-align: start;
   }
 }
+
+/* Three closing tasks remain reachable without scrolling through the full list. */
+#shiftTasks {
+  display: none;
+}
+@media (max-width: 760px), (max-height: 500px) and (orientation: landscape) {
+  #shiftTasks:not([hidden]) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    clear: both;
+    gap: 5px;
+    margin-top: 7px;
+  }
+  #shiftTasks button {
+    min-height: 44px;
+    font-size: clamp(12px, 3.55vw, 14px);
+    padding: 5px 2px;
+    touch-action: manipulation;
+    background: #132936;
+    color: #ffdd9b;
+    border-color: #987e52;
+  }
+  #shiftTasks button[data-status="moving"] {
+    background: #ffe5af;
+    color: #312010;
+  }
+  #shiftTasks button[data-status="done"] {
+    opacity: 1;
+    color: #abf2d1;
+    background: #0b352c;
+    border-color: #509677;
+  }
+  .contrast #shiftTasks button {
+    border-color: white;
+  }
+  #actions:has(button:enabled) {
+    align-content: start;
+  }
+  #actions:not(:has(button:not([hidden]))) {
+    min-height: 0;
+    margin: 0;
+  }
+  #stage:has(#overlay.hidden) {
+    isolation: isolate;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  #stage:has(#overlay.hidden) #cv {
+    max-height: 54vh;
+    max-height: 54dvh;
+  }
+  #panel #shiftTasks {
+    margin-top: 3px;
+  }
+  #panel #actions {
+    margin-bottom: 3px;
+  }
+}
