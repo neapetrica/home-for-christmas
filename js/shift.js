@@ -310,7 +310,8 @@ function paintBook() {
     Math.floor(g.sus),
     d.positive,
     d.negative,
-    g.clients.map((n) => [n.ticket, n.asking, n.leaving]),
+    // Eligibility changes at the door and checkout, even without a new request.
+    g.clients.map((n) => [n.ticket, n.asking, !!dayCustomer("customer:" + n.ticket)]),
     d.box,
     d.flyers,
     d.draft,
@@ -641,6 +642,8 @@ function openDayWheel(id) {
   g.day.focus = id;
   dayChoiceId = null;
   if (!refreshDayWheel(true)) return;
+  // A walk can finish while the player is consulting the map or task list.
+  if ($("notebook").open) $("notebook").close();
   choice.showModal();
   choice.scrollTop = 0;
   wheel.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
