@@ -256,7 +256,7 @@ function special(i) {
     register(13);
     g.sus = Math.min(100, g.sus + 20);
     g.clients.forEach((n) => {
-        if (n.leaving) return;
+      if (n.leaving) return;
       reactCustomer(n, "wc");
       n.mult ??= g.mult;
       n.line = ["Nu mai am nevoie de nimic!", "I suddenly need nothing!"];
@@ -282,6 +282,8 @@ function special(i) {
     sceneFocus();
     g.snowHits = 0;
     g.snowAt = g.t;
+    g.shots = [];
+    g.onScreen = null;
     log(
       "Pauză de țigară: lovește țintele de zăpadă din parcare!",
       "Smoke break: hit the snow targets in the parking lot!",
@@ -295,7 +297,7 @@ function stairs() {
     g.pending = null;
     g.action = null;
     sfx("stairs");
-      g.stairAt=g.t;
+    g.stairAt = g.t;
     g.f = 1 - g.f;
     g.x = g.target = 700;
     g.hidden = false;
@@ -546,11 +548,15 @@ function snowTarget() {
     y: 365,
   };
 }
-function hit(x, y) {
+function hit(x, y, p = snowTarget(), miss = false) {
   if (state !== "play" || !g.snow) return;
   g.throws++;
-  let p = snowTarget();
-  if (Math.hypot(x - p.x, y - p.y) < targetRadius()) {
+  const landed = !miss && Math.hypot(x - p.x, y - p.y) < targetRadius();
+  g.shots = [
+    ...(g.shots || []).slice(-3),
+    { at: g.t, x: landed ? p.x : x, y: landed ? p.y : y, landed },
+  ];
+  if (landed) {
     g.snowHits++;
     g.score += 75;
     sfx("hit");

@@ -101,13 +101,14 @@ function walkTo(f, x, action = null, change = false) {
   }
   sceneFocus();
 }
-function sector() {
-  return Math.min(5, 1 + Math.floor((snowTarget().x - 110) / 148));
+function sector(p = g.onScreen || snowTarget()) {
+  return Math.min(5, 1 + Math.floor((p.x - 110) / 148));
 }
-function throwAt(n) {
+function throwAt(n, pressed) {
   if (state !== "play" || !g.snow) return;
-  const p = snowTarget();
-  hit(n === sector() ? p.x : -100, p.y);
+  const p = pressed || g.onScreen || snowTarget();
+  const wrong = n !== sector(p);
+  hit(wrong ? 110 + (n - 0.5) * 148 : p.x, p.y, p, wrong);
   draw();
   describe();
 }
@@ -121,13 +122,19 @@ function describe() {
     return;
   }
   if (snow) {
+    const current = sector();
+    for (const b of $("sectors").children) {
+      const value = Number(b.textContent) === current ? "true" : "false";
+      if (b.getAttribute("aria-current") !== value)
+        b.setAttribute("aria-current", value);
+    }
     setText(
       $("aim"),
       tr("Ținta ", "Target ") +
         sector() +
         " / 5 · " +
         g.snowHits +
-        tr(" lovituri", " hits"),
+        (g.snowHits === 1 ? tr(" lovitură", " hit") : tr(" lovituri", " hits")),
     );
     setText($("position"), "");
     return;
@@ -171,7 +178,17 @@ for (const i of destinations) {
 for (let i = 1; i <= 5; i++) {
   const b = document.createElement("button");
   b.textContent = i;
-  b.onclick = () => throwAt(i);
+  let pressed;
+  b.onpointerdown = () => {
+    pressed = { target: g.onScreen, count: g.throws };
+  };
+  b.onpointercancel = () => {
+    pressed = null;
+  };
+  b.onclick = (event) => {
+    throwAt(i, event.detail && pressed?.count === g.throws && pressed.target);
+    pressed = null;
+  };
   $("sectors").append(b);
 }
 $("contrast").onchange = $("motion").onchange = () => {

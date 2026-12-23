@@ -49,11 +49,28 @@ function mitt(q, x, y, a, point) {
   q.restore();
 }
 function counterGesture(q, id, actor) {
-  if (!actor || actor.moving || ![0, 2, 7].includes(id)) return;
+  if (!actor || (actor.moving && id !== 7) || ![0, 2, 7].includes(id)) return;
   const t = actingTime(actor),
     clerk = id === 2,
     parcel = id === 7;
-  const point = id === 0 && (actor.displayTime != null || actor.serving);
+  if (actor.throwAge != null) {
+    const age = actor.throwAge;
+    const reach = reduced ? 0 : Math.max(0, 1 - age / 0.46);
+    const hand = [314 + 65 * reach, 228 - 68 * reach];
+    const elbow = [284 + 40 * reach, 274 - 65 * reach];
+    limb(q, [260, 214], elbow, 38, "#343748", "#211b25");
+    limb(q, elbow, hand, 31, "#343748", "#211b25");
+    if (!reach) {
+      oval(q, hand[0] + 4, hand[1] - 20, 24, 24, "#b5cce6");
+      oval(q, hand[0] + 5, hand[1] - 24, 22, 19, "#fffdf9");
+    }
+    mitt(q, ...hand, -0.36, false);
+    return;
+  }
+  const point =
+    id === 0 &&
+    !actor.observing &&
+    (actor.displayTime != null || actor.serving);
   if (!(clerk || point || parcel)) return;
   const lift = point
     ? (actor.speaking ? 0.92 : 0.4) + 0.09 * Math.sin(t * 7)
@@ -82,6 +99,11 @@ function counterGesture(q, id, actor) {
     q.fillRect(0, 1, 94, 2);
     q.fillStyle = "#f4e3bf";
     q.fillRect(42, 23, 20, 14);
+    q.fillStyle = "#321e18";
+    q.fillRect(74, 19, 15, 5);
+    for (let i = 0; i < 6; i++) q.fillRect(44 + i * 3, 25, 1 + (i % 2), 8);
+    q.fillStyle = "#fff3bf";
+    q.fillRect(0, 0, 68, 1.8);
     q.restore();
   }
   mitt(q, hand[0], hand[1], point ? -0.48 : 0.06, point);
@@ -464,6 +486,7 @@ function walkPose(q, id, actor, height, look, paint) {
   q.clip(arm);
   paint();
   q.restore();
+  if (id === 7) counterGesture(q, id, actor);
   q.restore();
 }
 function puppet(q, id, x, y, height, dir = 1, actor = null, look = null) {
@@ -479,7 +502,8 @@ function puppet(q, id, x, y, height, dir = 1, actor = null, look = null) {
     const lifted =
       !emotion &&
       actor &&
-      !actor.moving &&
+      (!actor.moving || id === 7) &&
+      !actor.observing &&
       (id === 7 ||
         id === 2 ||
         (id === 0 && (actor.serving || actor.displayTime != null)));

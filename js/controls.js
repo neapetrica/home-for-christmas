@@ -107,6 +107,7 @@ for (const id of options)
   };
 // A horizontal drag steers until release. Let the browser own vertical
 // scrolling, pinching and pointer cancellation. A fresh tap still walks.
+let pressedSnow = null;
 c.onpointerdown = (e) => {
   if (!e.isPrimary) {
     if (swipe) {
@@ -117,6 +118,7 @@ c.onpointerdown = (e) => {
     return;
   }
   dragged = false;
+  pressedSnow = state === "play" && g.snow && e.isPrimary ? g.onScreen : null;
   if (state === "play" && !g.snow && e.isPrimary && e.pointerType === "touch") {
     c.setPointerCapture(e.pointerId);
     swipe = { id: e.pointerId, x: e.clientX, y: e.clientY };
@@ -152,7 +154,8 @@ c.onclick = (e) => {
     y = camera.y + ((e.clientY - r.top) * camera.h) / r.height,
     f = zoomed && !g.snow && !climbing(g) ? g.f : y < 255 ? 1 : 0;
   if (g.snow > 0) {
-    hit(x, y);
+    hit(x, y, (e.detail && pressedSnow) || g.onScreen || snowTarget());
+    pressedSnow = null;
     draw();
     return;
   }

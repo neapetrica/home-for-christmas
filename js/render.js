@@ -85,21 +85,112 @@ function stageLighting() {
     glow(q, 65, 41, 41, "#ffe7a890");
   });
 }
+// A miniature fir built once from layered sprigs, hammered baubles and wire.
+function fir(q) {
+  let seed = 71;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  oval(q, 75, 179, 55, 7, "#180d0aca");
+  q.fillStyle = "#63361e";
+  q.fillRect(61, 148, 28, 30);
+  for (let row = 8; row >= 0; row--) {
+    const y = 24 + row * 16,
+      w = 11 + row * 6;
+    for (let i = 0; i < 38; i++) {
+      const u = rand() * 2 - 1,
+        x = 75 + u * w,
+        tip = y + rand() * 14 + Math.abs(u) * 7;
+      q.strokeStyle = ["#17201a", "#323623", "#424329", "#243129", "#66612f"][
+        i % 5
+      ];
+      q.lineWidth = 3;
+      q.beginPath();
+      q.moveTo(75, y - 16);
+      q.lineTo(x, tip);
+      q.stroke();
+      for (let j = 0; j < 14; j++) {
+        const f = 0.55 + rand() * 0.45;
+        q.lineWidth = 0.85 + rand();
+        const a = 75 + u * w * f,
+          b = y - 16 + (tip - y + 16) * f;
+        q.beginPath();
+        q.moveTo(a, b);
+        q.lineTo(a + rand() * 13 - 6, b + rand() * 9);
+        q.stroke();
+      }
+    }
+    if (row % 2 === 0) {
+      for (let i = 0; i <= row + 2; i++) {
+        const u = (i / (row + 2)) * 2 - 1,
+          x = 75 + u * w * 0.94,
+          b = y + 14 - u * u * 11;
+        glow(q, x, b, 12, "#ff9a19ec");
+        oval(q, x, b, 1.8, 2.1, "#fff4bf");
+      }
+    } else
+      for (let i = 0; i < row / 2 + 1; i++) {
+        const x = 75 + (rand() * 2 - 1) * w,
+          yb = y + rand() * 10;
+        oval(q, x, yb, 5, 5, "#351410");
+        oval(q, x - 1, yb - 1, 4, 4, i % 2 ? "#cb3820" : "#df9238");
+        oval(q, x - 2, yb - 3, 1.4, 1.4, "#fff2cd");
+      }
+  }
+  glow(q, 75, 17, 17, "#ffb420df");
+  q.fillStyle = "#ffeda4";
+  q.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 ? 5 : 12;
+    q.lineTo(
+      75 + r * Math.sin((i * Math.PI) / 5),
+      17 - r * Math.cos((i * Math.PI) / 5),
+    );
+  }
+  q.fill();
+}
+function galleryTree(t) {
+  scenicPart("fir", 749, 38, 150, 188, fir);
+  for (let i = 0; i < 5; i++) {
+    const x = 824 + ((((i * 37) % 57) - 28) * i) / 4,
+      y = 55 + i * 35;
+    glow(ctx, x, y, 10 + 6 * Math.cos(t * 2 + i * 3), "#ffcb71bb");
+  }
+}
 function displayCast(t) {
   const phase = t % 7;
-  const clerk = { x: 893, d: -1, displayTime: t };
   const seller = {
     displayTime: t,
     speaking: phase > 3.2 && phase < 6.4,
     serving: true,
   };
-  const visitor = { displayTime: t, speaking: phase < 3 };
-  cashierLayer(clerk);
-  puppet(ctx, 1, 847, 221, 158, -1, { displayTime: t });
-  puppet(ctx, 4, 595, 459, 148, 1, visitor);
-  puppet(ctx, 0, 718, 462, 166, -1, seller, appearance());
-  puppet(ctx, 7, 1140, 458, 144, -1, { displayTime: t });
+  puppet(ctx, 4, 584, 223, 148, 1, { displayTime: t, speaking: phase < 3 });
+  puppet(ctx, 0, 704, 223, 164, -1, seller, appearance());
+  function patrol(id, left, right, y, h, speed, offset) {
+    const span = right - left,
+      d = (t * speed + offset) % (2 * span);
+    puppet(ctx, id, left + Math.min(d, 2 * span - d), y, h, d < span ? 1 : -1, {
+      displayTime: t,
+      moving: !reduced,
+      distance: d,
+    });
+  }
+  patrol(7, 931, 1160, 222, 146, 52, 330);
+  if (camera.h === 250) return;
+  cashierLayer({ x: 893, d: -1, displayTime: t });
+  puppet(
+    ctx,
+    0,
+    613,
+    459,
+    164,
+    1,
+    { displayTime: t, observing: true },
+    { ...appearance(), hue: 310, hat: 2, glasses: true },
+  );
+  patrol(1, 723, 970, 474, 179, 65, 123);
+  puppet(ctx, 3, 1140, 458, 146, -1, { displayTime: t });
+  if (!reduced) breathCloud(t, 1140, 359, -1);
 }
+
 function floorShadow(q, id, x, y, height) {
   if (highContrast || y < 440 || q !== ctx || film) return;
   const side = x < 600 ? 0.62 : -0.52;
@@ -481,21 +572,23 @@ function fairyLights(t) {
 function atmosphere(t) {
   if (!g || state === "end" || reduced) return;
   // A short puff of condensation in the outdoor smoking area.
-  if (!g.f && g.x > 1060 && !g.moving) {
-    for (let i = 0; i < 6; i++) {
-      const p = (t * 0.63 + i * 0.044) % 1;
-      ctx.globalAlpha = 0.22 * Math.sin(Math.PI * p);
-      oval(
-        ctx,
-        g.x + g.face * (30 + p * 36),
-        355 - p * 34 + Math.sin(i * 3) * 3,
-        4 + 10 * p,
-        3 + 6 * p,
-        "#fff9f3",
-      );
-    }
-    ctx.globalAlpha = 1;
+  if (!g.f && g.x > 1060 && !g.moving) breathCloud(t, g.x, 355, g.face);
+}
+function breathCloud(t, x, y, dir) {
+  ctx.save();
+  for (let i = 0; i < 6; i++) {
+    const p = (t * 0.63 + i * 0.044) % 1;
+    ctx.globalAlpha = 0.22 * Math.sin(Math.PI * p);
+    oval(
+      ctx,
+      x + dir * (24 + p * 36),
+      y - p * 34 + Math.sin(i * 3) * 3,
+      4 + 10 * p,
+      3 + 6 * p,
+      "#fff9f3",
+    );
   }
+  ctx.restore();
 }
 function lightFrame() {
   if (highContrast) return;
@@ -618,6 +711,7 @@ function setLayer(t) {
   storeDetails();
   fairyLights(t);
   stageLighting();
+  if (film || camera.y <= 226) galleryTree(t);
   // Snow behind glass and outside the shop
   ctx.save();
   ctx.beginPath();
@@ -847,7 +941,53 @@ function foreground(t) {
       );
 }
 function targetRadius() {
-  return clamp((22 * 1250) / Math.max(1, c.clientWidth), 45, 80);
+  return clamp((22 * 1250) / Math.max(1, c.clientWidth), 45, 96);
+}
+function throwScene() {
+  const shots = g.shots || [],
+    age = shots.length ? g.t - shots[shots.length - 1].at : 1;
+  puppet(ctx, 0, 1085, 476, 278, -1, { displayTime: g.t, throwAge: age }, g);
+  if (reduced) return;
+  breathCloud(g.t, 1070, 284, -1);
+  for (const shot of shots) {
+    const u = (g.t - shot.at) / 0.36;
+    if (u > 2) continue;
+    if (u < 1) {
+      for (let j = 3; j >= 0; j--) {
+        const k = Math.max(0, u - j * 0.046),
+          x = 986 + (shot.x - 986) * k,
+          y = 292 + (shot.y - 292) * k - 495 * k * (1 - k);
+        oval(ctx, x, y, 14 - j * 3, 14 - j * 3, j ? "#e0eeff77" : "#bad4ef");
+        if (!j) oval(ctx, x - 1, y - 3, 13, 11, "#fff");
+      }
+    } else {
+      const v = u - 1;
+      ctx.save();
+      ctx.globalAlpha = 1 - v;
+      for (let i = 0; i < 18; i++) {
+        const a = i * 2.4,
+          r = (46 + (i % 5) * 14) * v;
+        oval(
+          ctx,
+          shot.x + Math.cos(a) * r,
+          shot.y + Math.sin(a) * r - 55 * v + 86 * v * v,
+          6,
+          5,
+          shot.landed ? "#fff" : "#b9d1ef",
+        );
+      }
+      if (shot.landed)
+        badge(
+          "+75",
+          shot.x,
+          shot.y - 64 - v * 60,
+          "#195341",
+          "white",
+          phoneView() ? 39 : 24,
+        );
+      ctx.restore();
+    }
+  }
 }
 function drawSnow() {
   ctx.fillStyle = "#092033ed";
@@ -855,8 +995,12 @@ function drawSnow() {
   if (ready(art[3])) ctx.drawImage(art[3], 0, 0, 1250, 500);
   ctx.fillStyle = "#162c4844";
   ctx.fillRect(0, 0, 1250, 500);
-  const p = snowTarget();
+  const p = (g.onScreen = snowTarget());
+  describe();
+  throwScene();
   const radius = targetRadius();
+  oval(ctx, p.x, p.y + radius, radius, 0.14 * radius, "#15223587");
+  oval(ctx, p.x, p.y, radius + 6, radius + 6, "#54221d");
   for (const r of [45, 33, 23, 11])
     oval(
       ctx,
@@ -872,7 +1016,11 @@ function drawSnow() {
       Math.ceil(g.snow) +
       "s   " +
       g.snowHits +
-      (g.mode === "snow" ? tr(" ținte", " hits") : "/5"),
+      (g.mode === "snow"
+        ? g.snowHits === 1
+          ? tr(" țintă", " hit")
+          : tr(" ținte", " hits")
+        : "/5"),
     625,
     90,
     "#142839",
@@ -928,8 +1076,8 @@ function draw(animatedMenu = false) {
   if (!active && phoneView() && innerHeight > innerWidth) {
     camera.w = 625;
     camera.h = 250;
-    camera.x = 400;
-    camera.y = 250;
+    camera.x = 420;
+    camera.y = 0;
   }
   const rasterZoom = c.width / camera.w;
   ctx.setTransform(
