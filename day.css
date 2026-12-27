@@ -1,4 +1,56 @@
 /* Full bleed exploration. Keep the header and the archive controls on the menu. */
+#cutaway {
+  position: absolute;
+  margin: 0;
+  z-index: 2;
+  top: 10px;
+  right: max(10px, env(safe-area-inset-right));
+  width: min(390px, 42%, 62vh);
+  overflow: hidden;
+  background: #19212a;
+  border: 2px solid #d5ab66;
+  border-radius: 16px;
+  box-shadow: 0 5px 25px #0f07099c, 0 0 0 3px #2412128c;
+  color: #fff1ca;
+  pointer-events: none;
+}
+#asideArt {display:block; width:100%; height:auto; aspect-ratio:2}
+#asideLine {
+  font: bold clamp(13px, 1.45vw, 18px)/1.16 Georgia, serif;
+  padding: .38em .42em .45em;
+  text-align: center;
+  border-top: 1px solid #956644;
+  background: linear-gradient(110deg,#133a38,#182938 80%);
+}
+#cutaway.shiftShot {
+  top: calc(max(8px,env(safe-area-inset-top)) + 58px);
+  width: min(425px,42%,60dvh);
+}
+#cutaway.parkingShot {width: min(30%, 325px); top:auto; bottom:6px}
+#stage:has(#cutaway:not([hidden])) #dayToast {visibility:hidden}
+body.contrast #cutaway {border-color:white; color:white}
+body.contrast #asideLine {background:black}
+@media (orientation:portrait) {
+  #cutaway.shiftShot {
+    width:min(80%, 48vh, 470px);
+    left:50%;
+    right:auto;
+    transform: translateX(-50%);
+  }
+  #cutaway.shopShot {width:min(54%,320px); top:5px}
+  #cutaway.shiftShot.upstairs {
+    top:auto;
+    bottom:calc(max(8px,env(safe-area-inset-bottom)) + 66px);
+  }
+}
+@media (max-height:470px) and (orientation:landscape) {
+  #cutaway.shiftShot {top:max(8px,env(safe-area-inset-top)); width:min(39%,70dvh)}
+  #cutaway.shopShot {top:4px; width:min(34%,61dvh)}
+}
+@media (max-width:600px) {
+  #cutaway.parkingShot {width:29%; right:3px; bottom:3px; border-radius:8px}
+  .parkingShot #asideLine {font-size:12px; padding:2px}
+}
 body.inShift {
   overflow: hidden;
   overscroll-behavior: none;

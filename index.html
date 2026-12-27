@@ -29,9 +29,9 @@
       content="Home for Christmas · Retail Survival Simulator"
     />
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="./style.css?v=1.7" />
-    <link rel="stylesheet" href="./day.css?v=1.7" />
-    <link rel="stylesheet" href="./day-films.css?v=1.7" />
+    <link rel="stylesheet" href="./style.css?v=1.8" />
+    <link rel="stylesheet" href="./day.css?v=1.8" />
+    <link rel="stylesheet" href="./day-films.css?v=1.8" />
   </head>
   <body>
     <main>
@@ -58,6 +58,10 @@
           width="1250"
           height="500"
         ></canvas>
+        <figure id="cutaway" hidden>
+          <canvas width="560" height="280" id="asideArt" aria-hidden="true"></canvas>
+          <figcaption id="asideLine" role="status"></figcaption>
+        </figure>
         <div id="dayHUD" hidden>
           <button id="clockFace"></button><button id="insideCount"></button
           ><button id="workCount"></button>
@@ -143,12 +147,12 @@
           <summary id="awardTitle"></summary>
           <div id="awards"></div>
         </details>
-        <small>1.7 &nbsp; • &nbsp; A Helping Hand</small>
+        <small>1.8 &nbsp; • &nbsp; Living Christmas</small>
       </footer>
     </main>
-    <script src="./js/data.js?v=1.7"></script>
+    <script src="./js/data.js?v=1.8"></script>
     <dialog aria-labelledby="mixTitle" id="mixer">
-        <small>Home for Christmas · 1.7</small>
+        <small>Home for Christmas · 1.8</small>
       <h2 id="mixTitle"></h2>
       <label class="check"
         ><input id="motion" type="checkbox" /><span id="motionLabel"></span
@@ -156,7 +160,7 @@
       <label class="check"
         ><input id="contrast" type="checkbox" /><span id="contrastLabel"></span
       ></label>
-      <p>♫ &nbsp; Ultimul tramvai</p>
+      <p id="musicNow"></p>
       <label
         ><span id="musicLabel"></span
         ><input id="music" type="range" min="0" max="100"
@@ -164,6 +168,10 @@
       <label
         ><span id="effectsLabel"></span
         ><input id="effects" type="range" min="0" max="100"
+      /></label>
+      <label
+        ><span id="ambienceLabel"></span
+        ><input id="ambience" type="range" min="0" max="100"
       /></label>
 
       <div class="foot">
@@ -245,16 +253,16 @@
       <p id="replaceText"></p>
       <button id="discard"></button> <button id="keep"></button>
     </dialog>
-    <script src="./js/media.js?v=1.7"></script>
-    <script src="./js/audio.js?v=1.7"></script>
-    <script src="./js/modes.js?v=1.7"></script>
-    <script src="./js/cinema.js?v=1.7"></script>
-    <script src="./js/store.js?v=1.7"></script>
-    <script src="./js/game.js?v=1.7"></script>
-    <script src="./js/ui.js?v=1.7"></script>
-    <script src="./js/puppets.js?v=1.7"></script>
-    <script src="./js/render.js?v=1.7"></script>
-    <script src="./js/access.js?v=1.7"></script>
+    <script src="./js/media.js?v=1.8"></script>
+    <script src="./js/audio.js?v=1.8"></script>
+    <script src="./js/modes.js?v=1.8"></script>
+    <script src="./js/cinema.js?v=1.8"></script>
+    <script src="./js/store.js?v=1.8"></script>
+    <script src="./js/game.js?v=1.8"></script>
+    <script src="./js/ui.js?v=1.8"></script>
+    <script src="./js/puppets.js?v=1.8"></script>
+    <script src="./js/render.js?v=1.8"></script>
+    <script src="./js/access.js?v=1.8"></script>
     <dialog id="shareDialog" aria-labelledby="shareTitle">
       <div class="bar">
         <h2 id="shareTitle"></h2>
@@ -274,7 +282,7 @@
       <div id="shareStatus" role="status"></div>
     </dialog>
     <script src="./js/postcard.js"></script>
-    <script src="./js/results.js?v=1.7"></script>
+    <script src="./js/results.js?v=1.8"></script>
     <dialog id="choice" aria-labelledby="decisionLabel">
       <div class="decision">
         <div class="dial">
@@ -298,12 +306,13 @@
         </section>
       </div>
     </dialog>
-    <script src="./js/choices.js?v=1.7"></script>
-    <script src="./js/day.js?v=1.7"></script>
-    <script src="./js/day-art.js?v=1.7"></script>
-    <script src="./js/day-films.js?v=1.7"></script>
-    <script src="./js/shift.js?v=1.7"></script>
-    <script src="./js/day-view.js?v=1.7"></script>
-    <script src="./js/controls.js?v=1.7"></script>
+    <script src="./js/choices.js?v=1.8"></script>
+    <script src="./js/day.js?v=1.8"></script>
+    <script src="./js/day-art.js?v=1.8"></script>
+    <script src="./js/day-films.js?v=1.8"></script>
+    <script src="./js/shift.js?v=1.8"></script>
+    <script src="./js/day-view.js?v=1.8"></script>
+    <script src="./js/vignettes.js?v=1.8"></script>
+    <script src="./js/controls.js?v=1.8"></script>
   </body>
 </html>
