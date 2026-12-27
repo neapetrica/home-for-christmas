@@ -7,6 +7,7 @@ function resetDayCamera() {
 }
 function drawDayView() {
   const r = c.parentElement.getBoundingClientRect();
+  if (!r.width || !r.height) return;
   const aspect = Math.max(0.31, r.width / Math.max(1, r.height));
   const h = clamp(
     Math.round(r.height * Math.min(2, devicePixelRatio || 1)),
@@ -27,7 +28,8 @@ function drawDayView() {
     aspect < 0.85 ? 440 : aspect < 1.3 ? 405 : aspect < 2 ? 375 : 325,
   );
   const worldW = worldH * aspect;
-  const target = g.day.focus && dayTarget(g.day.focus);
+  const subject = g.day.focus || g.day.job?.target;
+  const target = subject && dayTarget(subject);
   const look = target
     ? (target.x - g.x) * 0.5
     : g.moving
@@ -57,9 +59,11 @@ function drawDayView() {
   paintDay(false);
 }
 function drawMap(canvas) {
-  const old = { camera, ctx, zoomed };
+  const old = { camera, ctx, zoomed, rasterScale };
   try {
     ctx = canvas.getContext("2d");
+    rasterScale = canvas.width / 1250;
+    ctx.setTransform(rasterScale, 0, 0, canvas.height / 500, 0, 0);
     camera = { x: 0, y: 0, w: 1250, h: 500 };
     zoomed = false;
     paintDay(true);
@@ -67,6 +71,7 @@ function drawMap(canvas) {
     ctx = old.ctx;
     camera = old.camera;
     zoomed = old.zoomed;
+    rasterScale = old.rasterScale;
   }
 }
 function paintDay(map) {
@@ -135,6 +140,19 @@ function paintDay(map) {
       oval(ctx, a.x, floor(a.f) - 25, 12, 12, "#ffe2a8");
       oval(ctx, a.x, floor(a.f) - 25, 6, 6, "#452318");
     }
+    // Larger than the other pins even on a 300 px map. Mark the player's
+    // feet so the pin never obscures a face or an object.
+    oval(ctx, player.x, player.y + 1, 37, 17, "#052829");
+    oval(ctx, player.x, player.y + 1, 30, 11, "#8affdb");
+    for (const n of g.clients) {
+      if (!n.asking || n.leaving) continue;
+      oval(ctx, n.x, 294, 25, 25, "#361c13");
+      oval(ctx, n.x, 294, 20, 20, "#ffda88");
+      ctx.fillStyle = "#35180c";
+      ctx.font = "bold 35px Georgia";
+      ctx.textAlign = "center";
+      ctx.fillText("?", n.x, 306);
+    }
     return;
   }
   const route = d.route,
@@ -179,21 +197,60 @@ function paintDay(map) {
   const speaker = [g.manager, g.cashier, worker, ...g.clients].find(
     (n) =>
       n.talk > g.t &&
+      (n.f || 0) === g.f &&
       Array.isArray(n.line) &&
       n.x > camera.x &&
       n.x < camera.x + camera.w,
   );
-  if (speaker && !choice.open) {
-    const y = floor(speaker.f || 0) - 183;
-    badge(
-      tr(...speaker.line),
-      speaker.x,
-      y,
-      "#ffefd8",
-      "#261911",
-      Math.max(13, Math.min(18, camera.w * 0.047)),
-    );
+  if (speaker && !choice.open && !climbing(g)) shopperBubble(speaker);
+}
+// Wrap at word boundaries instead of squeezing a whole question onto one line.
+function shopperBubble(speaker) {
+  const u = camera.w / Math.max(1, c.clientWidth);
+  const size = clamp(15 * u, 8, 17);
+  const gap = size * 1.28;
+  const max = Math.min(camera.w - 24 * u, 19 * size);
+  ctx.save();
+  ctx.font = "650 " + size + "px system-ui";
+  const lines = [""];
+  for (const word of tr(...speaker.line).split(" ")) {
+    const last = lines.length - 1;
+    const next = (lines[last] + " " + word).trim();
+    if (lines[last] && ctx.measureText(next).width > max - size * 1.6)
+      lines.push(word);
+    else lines[last] = next;
   }
+  const w = Math.min(max, Math.max(...lines.map(s => ctx.measureText(s).width)) + size * 1.6);
+  const h = gap * lines.length + size;
+  const x = clamp(speaker.x, camera.x + w/2 + 8*u, camera.x + camera.w - w/2 - 8*u);
+  let y = floor(g.f) - 186 - h;
+  // Upstairs the HUD occupies the space over the balcony. Use the clear
+  // strip below it instead of drawing across the player's face.
+  if (y < camera.y + 65*u) y = floor(g.f) + 10;
+  if (y + h > camera.y + camera.h - 4) {
+    ctx.restore();
+    return;
+  }
+  ctx.fillStyle = "#fff2d9";
+  ctx.strokeStyle = "#593828";
+  ctx.lineWidth = 1.5 * u;
+  ctx.beginPath();
+  ctx.roundRect(x-w/2, y, w, h, size * 0.8);
+  ctx.fill();
+  ctx.stroke();
+  const tail = clamp(speaker.x, x - w/2 + size, x + w/2 - size);
+  const below = y > floor(g.f);
+  const edge = below ? y + u : y + h - u;
+  ctx.beginPath();
+  ctx.moveTo(tail - size * 0.45, edge);
+  ctx.lineTo(tail, edge + (below ? -1 : 1) * size * 0.65);
+  ctx.lineTo(tail + size * 0.45, edge);
+  ctx.fill();
+  ctx.fillStyle = "#302017";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  lines.forEach((s,i) => ctx.fillText(s, x, y + size/2 + gap*(i+0.5)));
+  ctx.restore();
 }
 function targetAtDay(x, y, f) {
   const h = floor(f) - y,
@@ -202,6 +259,11 @@ function targetAtDay(x, y, f) {
     ids.sort(
       (a, b) => Math.abs(dayTarget(a).x - x) - Math.abs(dayTarget(b).x - x),
     )[0];
+  // The question mark extends above the puppet and can overlap a shelf.
+  if (!f && y >= 268 && y <= 321) {
+    const marker = nearest(stories.filter((id) => dayCustomer(id)?.asking));
+    if (marker && Math.abs(dayTarget(marker).x - x) <= 30) return marker;
+  }
   const actor = nearest(stories);
   if (actor && h > 28 && h < 170 && Math.abs(dayTarget(actor).x - x) < 38)
     return actor;
@@ -210,13 +272,22 @@ function targetAtDay(x, y, f) {
     return loc;
   return null;
 }
+function dayPress(canvas, event, view) {
+  const r = canvas.getBoundingClientRect();
+  const x = view.x + (event.clientX - r.left) * view.w / r.width;
+  const y = view.y + (event.clientY - r.top) * view.h / r.height;
+  const f = y < 250 ? 1 : 0;
+  return {x, y, f, id: targetAtDay(x, y, f)};
+}
 function tapDay(x, y, map = false) {
+  const f = y < 250 ? 1 : 0;
+  return useDayPress({x, y, f, id: targetAtDay(x, y, f)}, map);
+}
+function useDayPress({x, y, f, id}, map = false) {
   if (g.day.job) {
     dayMessage(tr("Încă lucrez aici.", "Still working on this."));
     return;
   }
-  const f = y < 250 ? 1 : 0;
-  const id = targetAtDay(x, y, f);
   if (id) return gotoDay(id);
   if (Math.abs(x - 700) < 51 && y > 178 && y < 463)
     return walkDay(700, 1 - g.f);

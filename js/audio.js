@@ -78,8 +78,9 @@ try {
 let musicBus, fxBus, theme;
 function setMix() {
   const quiet = muted || state === "paused" || document.hidden;
-  if (nativeMusic) return nativeMix(quiet);
+  if (nativeMusic) nativeMix(quiet);
   if (!audio) return;
+  if (!quiet && !nativeMusic && typeof loadScore === "function") loadScore();
   musicBus.gain.setTargetAtTime(
     quiet ? 0 : mixer.music / 100,
     audio.currentTime,
@@ -101,25 +102,18 @@ function unlockSound() {
       const Engine = window.AudioContext || window.webkitAudioContext;
       if (!Engine) return nativeStart();
       const engine = new Engine();
-      const { samples, rate } = compose();
-      const buffer = engine.createBuffer(1, samples.length, rate);
-      buffer.copyToChannel(samples, 0);
       musicBus = engine.createGain();
       fxBus = engine.createGain();
       musicBus.gain.value = 0;
       fxBus.gain.value = 0;
       musicBus.connect(engine.destination);
       fxBus.connect(engine.destination);
-      theme = engine.createBufferSource();
-      theme.buffer = buffer;
-      theme.loop = true;
-      theme.connect(musicBus);
-      theme.start();
       audio = engine;
+      if (location.protocol === "file:") return nativeStart();
     }
     setMix();
   } catch {
-    muted = true;
+    if (!nativeMusic) nativeStart();
   }
 }
 const cues = {
@@ -155,7 +149,7 @@ function sfx(key, transpose = 0) {
     document.hidden
   )
     return;
-  if (nativeMusic)
+  if (!audio)
     return nativeEffect(
       { keyboard: "step", printer: "task" }[key] || key,
       transpose,
@@ -180,7 +174,8 @@ function sfx(key, transpose = 0) {
         start + duration * 0.55,
       );
     v.gain.setValueAtTime(0.0001, start);
-    v.gain.exponentialRampToValueAtTime(step ? 0.09 : 0.135, start + 0.006);
+    const peak = step ? .027 : ["keyboard", "printer", "stairs"].includes(key) ? .023 : .068;
+    v.gain.exponentialRampToValueAtTime(peak, start + 0.01);
     v.gain.exponentialRampToValueAtTime(0.0001, start + duration);
     o.connect(v);
     v.connect(fxBus);
@@ -203,7 +198,7 @@ function murmur(kind) {
   )
     return;
   g.nextMurmur = g.t + 2.6;
-  if (nativeMusic) return sfx("laugh", kind - 5);
+  if (!audio && nativeMusic) return sfx("laugh", kind - 5);
   if (!audio) return;
   const pitch =
       [140, 265, 185, 215][kind] * ($("reaction").value === "1" ? 0.78 : 1),
@@ -229,7 +224,7 @@ function murmur(kind) {
       start + 0.13,
     );
     gain.gain.setValueAtTime(0.0001, start);
-    gain.gain.linearRampToValueAtTime(0.15, start + 0.041);
+    gain.gain.linearRampToValueAtTime(0.064, start + 0.041);
     gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.18);
     osc.connect(filter);
     filter.connect(gain);
@@ -261,9 +256,9 @@ function texture(key, time) {
   const params = {
     wind: [550, 0.73, 0.11],
     shop: [170, 0.7, 0.045],
-    keyboard: [2100, 0.1, 0.25],
-    printer: [720, 0.53, 0.2],
-    step: [320, 0.105, 0.15],
+    keyboard: [1700, 0.1, 0.16],
+    printer: [720, 0.53, 0.13],
+    step: [320, 0.105, 0.1],
     stairs: [550, 0.27, 0.12],
     hit: [1400, 0.18, 0.11],
     miss: [2200, 0.28, 0.05],

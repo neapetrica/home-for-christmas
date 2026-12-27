@@ -4,13 +4,42 @@ const isDay = () => g?.mode === "day",
 let lastSaved = -10,
   savedSignature = "",
   memoryDay = null,
+  changedDay = false,
   persistence = true;
 const presets = dayBalance.presets;
 function seenIntro() {
   return dayBook.intro;
 }
+function storedDay() {
+  try {
+    if (persistence) return localStorage.getItem(saveKey);
+  } catch {
+    persistence = false;
+  }
+  return memoryDay;
+}
+// A hidden tab can receive pagehide before its pending storage event.
+// Check the exact snapshot we loaded or last wrote before every mutation.
+function currentDaySave() {
+  if (storedDay() === memoryDay) return true;
+  changedDay = true;
+  if ($("replaceDay").open) $("replaceDay").close();
+  if (state === "menu") dayMenu();
+  else if (isDay() && !g.day.result) {
+    const stale = g;
+    queueMicrotask(() => {
+      if (g !== stale) return;
+      dayOverlayClose();
+      film = null;
+      $("caption").hidden = $("skip").hidden = true;
+      state = "paused";
+      leaveShift();
+    });
+  }
+  return false;
+}
 function saveDay() {
-  if (!isDay() || g.day.result || state === "dayResult") return;
+  if (!isDay() || g.day.result || changedDay || !currentDaySave()) return;
   // Never restore transient controls or a stale confirmation.
   const session = {
     ...g,
@@ -23,26 +52,24 @@ function saveDay() {
   lastSaved = g.t;
   memoryDay = json;
   try {
-    localStorage.setItem(saveKey, json);
+    if (persistence) localStorage.setItem(saveKey, json);
   } catch {
     persistence = false;
   }
 }
 function clearDaySave() {
+  if (!currentDaySave()) return false;
   memoryDay = null;
   try {
-    localStorage.removeItem(saveKey);
+    if (persistence) localStorage.removeItem(saveKey);
   } catch {
     persistence = false;
   }
+  return true;
 }
 function readDay() {
-  let json = memoryDay;
-  try {
-    json ??= localStorage.getItem(saveKey);
-  } catch {
-    persistence = false;
-  }
+  const json = storedDay();
+  memoryDay = json;
   if (!json) return null;
   try {
     const { version, session: s } = JSON.parse(json),
@@ -124,6 +151,7 @@ function readDay() {
   }
 }
 function setDayView() {
+  changedDay = false;
   last = 0;
   lastSaved = -10;
   savedSignature = "";
@@ -150,8 +178,7 @@ $("continueDay").onclick = () => {
 };
 $("discard").onclick = () => {
   $("replaceDay").close();
-  clearDaySave();
-  start(true);
+  if (clearDaySave()) start(true);
 };
 $("keep").onclick = () => $("replaceDay").close();
 $("tune").onclick = () => $("custom").showModal();
@@ -166,7 +193,10 @@ $("mapKey").onclick = () => book("map");
 $("insideCount").onclick = () => book("people");
 $("workCount").onclick = () => book("tasks");
 $("clockFace").onclick = () => book("tasks");
-$("pocketKey").onclick = () => openDayWheel("inventory");
+$("pocketKey").onclick = () => {
+  if (g.day.job) return dayMessage(tr("Întâi termin ce fac.", "Let me finish this first."));
+  openDayWheel("inventory");
+};
 $("hintKey").onclick = () => book("hint");
 const dayText = (id, a, b) => setText($(id), tr(a, b));
 function dayMenu() {
@@ -178,16 +208,25 @@ function dayMenu() {
   document.body.classList.toggle("dayFilm", on && !!film);
   $("dayHUD").hidden = !on || !["play", "film"].includes(state);
   $("dayTools").hidden = !on || state !== "play";
+  if ($("dayStep")) $("dayStep").hidden = true;
   $("continueDay").hidden = !menu || !isMain || !readDay();
   $("honors").hidden = !menu;
   $("record").hidden = isMain;
   $("minutes").disabled = !isMain;
-  $("storageNote").hidden = persistence;
+  $("storageNote").hidden = persistence && !changedDay;
   if (!persistence)
     dayText(
       "storageNote",
       "Stocarea e blocată. Progresul rămâne doar în această pagină.",
       "Storage unavailable. Progress lasts until you close this page.",
+    );
+  else if (changedDay)
+    dayText(
+      "storageNote",
+      memoryDay ? "Am găsit o salvare mai nouă în altă filă. Alege «Continuă» pentru a o relua."
+        : "Tura a fost încheiată sau ștearsă în altă filă.",
+      memoryDay ? "A newer save was found in another tab. Choose Continue to resume it."
+        : "This shift was finished or deleted in another tab.",
     );
   if (isMain) dayText("start", "Joacă", "Play");
   dayText("tune", "Personalizare", "Customize");
@@ -222,6 +261,12 @@ function dayMenu() {
   $("mapKey").innerHTML =
     '<svg viewBox="0 0 24 24"><path d="M2 5L9 2L15 5L22 2V19L15 22L9 19L2 22ZM9 2V19M15 5V22"/></svg>';
   $("pocketKey").innerHTML = glyph(3);
+  $("hintKey").textContent = "?";
+  if ($("dayStep")) {
+    node("span", tr("Hartă", "Map"), $("mapKey"));
+    node("span", tr("Obiecte", "Items"), $("pocketKey"));
+    node("span", tr("Indiciu", "Hint"), $("hintKey"));
+  }
   nameControl(
     c,
     tr(
@@ -246,7 +291,78 @@ function dayHUD() {
   setText($("clockFace"), dayClock());
   setText($("insideCount"), tr("Clienți ", "Inside ") + dayInside());
   setText($("workCount"), tr("Sarcini ", "Tasks ") + g.tasks.size + "/4");
+  $("insideCount").classList.toggle("waiting", g.clients.some(n => n.asking && !n.leaving));
+  $("workCount").classList.toggle("allDone", g.tasks.size === 4);
+  if ($("dayStep")) updateStep();
   if (g.t >= toastUntil) $("dayToast").hidden = true;
+}
+// A contextual shortcut travels only. The wheel still owns the decision.
+function nextStop() {
+  const d = g.day;
+  if (d.box) return ["shelf", tr("Du cutia", "Carry box"), tr("La raft", "To shelf")];
+  if (g.candy) return ["wc", tr("La etaj", "Upstairs"), "WC"];
+  if (d.draft) return ["printer", tr("La etaj", "Upstairs"), tr("Imprimantă","Printer")];
+  const shopper = g.clients
+    .filter(n => (n.asking || n.guided) && !n.advised && dayCustomer("customer:" + n.ticket))
+    .sort((a,b) => Number(!!b.guided) - Number(!!a.guided) || a.pat - b.pat)[0];
+  if (shopper) return [
+    "customer:" + shopper.ticket,
+    tr("Client ", "Shopper ") + shopper.ticket,
+    shopper.guided ? tr("Recomandă", "Advise") : tr("Îndrumă", "Guide"),
+  ];
+  if (g.t < 14 && !d.progress[0])
+    return ["warehouse", tr("Prima oprire", "First stop"), tr("Depozit", "Warehouse")];
+  if (g.t - (d.actingAt ?? -100) < 10) {
+    if (d.actingOn === "shelf" && !g.tasks.has(0))
+      return ["warehouse", tr("Altă cutie", "Next box"), tr("Depozit","Warehouse")];
+    if ((g.tasks.has(0) || d.actingOn === "pc") && !g.tasks.has(1))
+      return ["pc", tr("E-mailuri", "Emails"), tr("Calculator", "Computer")];
+  }
+  return null;
+}
+function updateStep() {
+  const b = $("dayStep"), d = g.day;
+  let action = null;
+  if (state === "play" && !choice.open && !d.job) {
+    const r = d.route;
+    if (r) {
+      const location = r.id ? dayTarget(r.id) : r;
+      if (location) action = ["stop", tr("Oprește", "Stop"),
+        location.name || (location.f ? tr("Etaj", "Upstairs") : tr("Parter", "Ground floor"))];
+    } else if (!g.moving) action = nextStop();
+  }
+  b.hidden = !action;
+  if (!action) return;
+  const [id, label, name] = action;
+  const stop = id === "stop";
+  const target = !stop && dayTarget(id);
+  const angle = !target ? 0 : target.f !== g.f ? (target.f ? -90 : 90) : target.x < g.x ? 180 : 0;
+  const transform = "rotate(" + angle + "deg)";
+  if ($("stepSign").style.transform !== transform) $("stepSign").style.transform = transform;
+  if (b.dataset.step !== id) b.dataset.step = id;
+  b.classList.toggle("enRoute", stop);
+  setText($("stepSign"), stop ? "×" : "➜");
+  setText($("stepLabel"), label);
+  setText($("stepName"), name);
+}
+if ($("dayStep")) {
+  const b = $("dayStep");
+  let pressed = null;
+  b.onpointerdown = () => { pressed = b.dataset.step; };
+  b.onpointercancel = () => { pressed = null; };
+  b.onclick = e => {
+    const id = e.detail && pressed || b.dataset.step;
+    pressed = null;
+    if (state !== "play" || b.hidden || choice.open || id !== b.dataset.step) return;
+    if (id === "stop") {
+      g.day.route = null;
+      g.moving = false;
+      $("dayToast").hidden = true;
+      resetInput();
+      sceneFocus();
+    } else gotoDay(id);
+    updateStep();
+  };
 }
 const taskWords = [
   ["Rafturi", "Shelves"],
@@ -287,10 +403,12 @@ function book(page) {
   paintBook();
   $("notebook").showModal();
   $("notebook").scrollTop = 0;
+  $("bookBody").scrollTop = 0;
 }
 $("notebook").onclose = () => {
+  if ($("notebook").open) return;
   bookPage = null;
-  if (state === "play") sceneFocus();
+  if (state === "play" && !choice.open) sceneFocus();
 };
 function node(tag, text, parent) {
   const el = document.createElement(tag);
@@ -298,6 +416,7 @@ function node(tag, text, parent) {
   parent.append(el);
   return el;
 }
+let mapNext = 0;
 function paintBook() {
   const d = g.day,
     b = $("bookBody");
@@ -311,7 +430,7 @@ function paintBook() {
     d.positive,
     d.negative,
     // Eligibility changes at the door and checkout, even without a new request.
-    g.clients.map((n) => [n.ticket, n.asking, !!dayCustomer("customer:" + n.ticket)]),
+    g.clients.map((n) => [n.ticket, n.asking, n.guided, n.advised, !!dayCustomer("customer:" + n.ticket)]),
     d.box,
     d.flyers,
     d.draft,
@@ -320,6 +439,8 @@ function paintBook() {
   if (sig === bookSignature) return;
   bookSignature = sig;
   const old = document.activeElement?.dataset.dest;
+  const offset = b.dataset.page === bookPage ? b.scrollTop : 0;
+  b.dataset.page = bookPage;
   b.replaceChildren();
   function route(parent, id, title) {
     const loc = dayTarget(id);
@@ -335,28 +456,38 @@ function paintBook() {
     people.className = "destGrid";
     for (const id of dayPeople()) {
       const n = g.clients.find((n) => "customer:" + n.ticket === id);
-      route(
+      const btn = route(
         people,
         id,
         (n?.asking ? "!  " : "") +
           dayTarget(id).name +
           (n ? " · " + n.ticket : ""),
       );
+      if (n && btn) {
+        btn.classList.toggle("asking", !!n.asking);
+        const status = n.advised ? tr("Spre casă", "Checkout") :
+          n.guided ? tr("Cere sfatul tău", "Needs advice") :
+          n.asking ? tr("Caută raionul", "Needs directions") : tr("Se uită", "Browsing");
+        node("span", status, btn);
+      }
     }
   }
   function map() {
     dayText("bookTitle", "Harta magazinului", "Store map");
     const canvas = node("canvas", "", b);
-    canvas.width = 1250;
-    canvas.height = 500;
+    canvas.width = 900;
+    canvas.height = 360;
     drawMap(canvas);
+    mapNext = performance.now() + 180;
+    const view = { x: 0, y: 0, w: 1250, h: 500 };
+    let press = null;
+    canvas.onpointerdown = e => { press = dayPress(canvas, e, view); };
+    canvas.onpointercancel = () => { press = null; };
     canvas.onclick = (e) => {
-      const r = canvas.getBoundingClientRect();
-      tapDay(
-        ((e.clientX - r.left) * 1250) / r.width,
-        ((e.clientY - r.top) * 500) / r.height,
-        true,
-      );
+      const tap = press || dayPress(canvas, e, view);
+      press = null;
+      if (d.job) $("notebook").close();
+      useDayPress(tap, true);
     };
     for (const f of [1, 0]) {
       node(
@@ -401,12 +532,17 @@ function paintBook() {
     grid.className = "destGrid";
     for (const [i, pair] of taskWords.entries()) {
       const text = tr(...pair) + " · " + d.progress[i] + "/" + d.required[i];
-      if (i < 2) route(grid, i ? "pc" : d.box ? "shelf" : "warehouse", text);
-      else
-        node("button", text, grid).onclick = () => {
+      const button = i < 2
+        ? route(grid, i ? "pc" : d.box ? "shelf" : "warehouse", text)
+        : node("button", text, grid);
+      if (i >= 2)
+        button.onclick = () => {
           bookPage = "people";
           paintBook();
         };
+      button.classList.add("taskMeter");
+      button.style.setProperty("--done", Math.min(100, 100*d.progress[i]/d.required[i]) + "%");
+      if (g.tasks.has(i)) button.classList.add("complete");
     }
     node("p", dayHint(), b);
     const labels = [
@@ -440,6 +576,7 @@ function paintBook() {
       $("mix").click();
     };
   }
+  b.scrollTop = offset;
 }
 function dayOverlayClose() {
   if (choice.open) choice.close();
@@ -448,6 +585,11 @@ function dayOverlayClose() {
   resetInput();
 }
 window.addEventListener("pagehide", saveDay);
+window.addEventListener("storage", (e) => {
+  if (!persistence || (e.key !== saveKey && e.key !== null)) return;
+  if ($("replaceDay").open || (isDay() && !g.day.result)) currentDaySave();
+  else if (state === "menu") dayMenu();
+});
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) saveDay();
 });
@@ -553,6 +695,28 @@ function newDayChoices(id) {
   }
   return items;
 }
+// Icons for the shift are keyed by choice, independently of the classic
+// prank indices. A saw, for instance, should look the same in mail and in store.
+const shiftPaths = {
+  "1":"M2 6H8L10 9L22 11V16L20 14L18 16L16 14L14 16L12 14L10 16L8 14H2ZM5 9V11",
+  "2":"M15 17H7A6.5 6.5 0 1 1 15 14L15 17H22V14M7 17V14M10 17V15M13 17V14M6 9A2 2 0 1 0 10 9A2 2 0 1 0 6 9",
+  refuse:"M4 5H20V19H4ZM8 12H16M8 5V2M16 5V2",
+  check:"M5 6H19V22H5ZM9 3H15V8H9ZM9 14L11 16L15 12",
+  prepare:"M2 7L8 4L12 7L16 4L22 7L18 10V19L12 22L6 19V10ZM6 10L12 13L18 10M12 13V22M12 7V11",
+  news:"M2 5H22V19H2ZM2 6L12 14L22 6",
+  print:"M6 9V3H18V9M6 17H2V9H22V17H18M6 14H18V21H6ZM17 11H19",
+  lights:"M9 18H15C15 14 19 14 19 9A7 7 0 0 0 5 9C5 14 9 14 9 18ZM10 21H14",
+  talk:"M3 5H21V17H12L6 21V17H3ZM7 11H8M11 11H12M15 11H16",
+  inspect:"M4 4H14V8M4 4V20H9M8 8H10M8 12H9M12 14A4 4 0 1 1 20 14A4 4 0 1 1 12 14M19 17L22 21",
+};
+function shiftGlyph(a) {
+  if (a.to === "wc") return glyph(8);
+  const key = /^(guide|advise|mail):/.test(a.id) ? a.id.split(":")[1] : a.id;
+  const path = shiftPaths[key];
+  return path
+    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + path + '"/></svg>'
+    : glyph(a.icon);
+}
 function pickDay(id) {
   const a = dayList.find((a) => a.id === id);
   if (!a) return;
@@ -562,7 +726,7 @@ function pickDay(id) {
     b.setAttribute("aria-pressed", String(on));
     b.tabIndex = on ? 0 : -1;
   }
-  $("medallion").innerHTML = glyph(a.icon);
+  $("medallion").innerHTML = shiftGlyph(a);
   setText($("idea"), a.label);
   setText($("thought"), a.thought);
   setText($("requirement"), a.locked || "");
@@ -610,8 +774,8 @@ function refreshDayWheel(initial = false) {
     const s = node("span", "", b);
     s.style.left = x + "%";
     s.style.top = y + "%";
-    s.innerHTML = glyph(a.icon);
-    const caption = node("em", a.label, s);
+    s.innerHTML = shiftGlyph(a);
+    node("em", a.label, s);
     if (a.locked) b.dataset.locked = 1;
     b.onclick = () => {
       pickDay(a.id);
@@ -782,7 +946,14 @@ function dayFrame(t) {
         : tr("Șeful e cu ochii pe mine.", "The boss is watching me."),
     );
   g.day.lastAlarm = alarm;
-  if (bookPage) paintBook();
+  if (bookPage && $("notebook").open) {
+    paintBook();
+    if (bookPage === "map" && t >= mapNext) {
+      const map = $("bookBody").querySelector("canvas");
+      if (map) drawMap(map);
+      mapNext = t + 180;
+    }
+  }
   dayHUD();
   dayAmbience();
   const d = g.day,

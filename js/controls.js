@@ -43,12 +43,14 @@ function loop(t) {
     }
   }
   if (isDay() && state === "play") dayFrame(t);
-  if (
-    (state === "play" || state === "film") &&
-    Math.floor((t * (isDay() ? 30 : 12)) / 1000) !== lastFrame
-  ) {
+  if (typeof scoreTick === "function") scoreTick(t);
+  // The rendered shop behind a modal does not need the walking frame rate.
+  // Keep the game clock, route tracking, deadlines and autosave independent.
+  const rate = isDay() ? (choice.open || bookPage ? 8 : 30) : 12;
+  const frame = Math.floor(t * rate / 1000);
+  if ((state === "play" || state === "film") && frame !== lastFrame) {
     draw();
-    lastFrame = Math.floor((t * (isDay() ? 30 : 12)) / 1000);
+    lastFrame = frame;
   }
   requestAnimationFrame(loop);
 }
@@ -61,6 +63,7 @@ $("stairs").onclick = () => {
 $("hide").onclick = hide;
 function resetInput() {
   swipe = null;
+  pressedDay = null;
   keys = {};
   dir = 0;
 }
@@ -111,9 +114,10 @@ for (const id of options)
   };
 // A horizontal drag steers until release. Let the browser own vertical
 // scrolling, pinching and pointer cancellation. A fresh tap still walks.
-let pressedSnow = null;
+let pressedSnow = null, pressedDay = null;
 c.onpointerdown = (e) => {
   if (!e.isPrimary) {
+    pressedDay = null;
     if (swipe) {
       dir = 0;
       swipe = null;
@@ -122,6 +126,10 @@ c.onpointerdown = (e) => {
     return;
   }
   dragged = false;
+  // Capture the rendered target before a step, a turn, or a camera pan.
+  pressedDay = state === "play" && isDay() && e.button === 0
+    ? dayPress(c, e, camera)
+    : null;
   pressedSnow = state === "play" && g.snow && e.isPrimary ? g.onScreen : null;
   if (state === "play" && !g.snow && e.isPrimary && e.pointerType === "touch") {
     c.setPointerCapture(e.pointerId);
@@ -137,12 +145,17 @@ c.onpointermove = (e) => {
   )
     return;
   dragged = true;
+  pressedDay = null;
   dir = Math.abs(dx) < 10 ? 0 : Math.sign(dx);
 };
 c.onpointerup =
   c.onpointercancel =
   c.onlostpointercapture =
     (e) => {
+      if (e.type === "pointercancel") {
+        pressedDay = null;
+        dragged = true;
+      }
       if (swipe?.id !== e.pointerId) return;
       if (dragged) dir = 0;
       swipe = null;
@@ -157,7 +170,11 @@ c.onclick = (e) => {
     x = camera.x + ((e.clientX - r.left) * camera.w) / r.width,
     y = camera.y + ((e.clientY - r.top) * camera.h) / r.height,
     f = zoomed && !g.snow && !climbing(g) ? g.f : y < 255 ? 1 : 0;
-  if (isDay()) return tapDay(x, y);
+  if (isDay()) {
+    const press = pressedDay;
+    pressedDay = null;
+    return press && e.detail ? useDayPress(press) : tapDay(x, y);
+  }
   if (g.snow > 0) {
     hit(x, y, (e.detail && pressedSnow) || g.onScreen || snowTarget());
     pressedSnow = null;
@@ -306,6 +323,10 @@ for (const img of art)
     if (state !== "play") draw();
   });
 window.addEventListener("resize", () => {
+  if (isDay() && (pressedDay || swipe)) {
+    resetInput();
+    dragged = true;
+  }
   if (!manualZoom) {
     zoomed = phoneView();
     $("zoom").textContent = zoomed ? "−" : "＋";

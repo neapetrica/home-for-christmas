@@ -7,6 +7,7 @@ const dayBalance = {
   maxSuspicion: 60,
   bonusSuspicion: 25,
   arrivals: [6, 10, 14],
+  advisedShare: [0.46, 0.53, 0.56],
   capacity: [2, 4, 5],
   patrol: [48, 59, 68],
   vision: [132, 165, 208],
@@ -66,6 +67,14 @@ const dayProfiles = [
 ];
 const dayRequests = [
   {
+    otherQuestion: [
+      "Prind o consolă în beton. Ce unealtă să iau?",
+      "I need to anchor a bracket in concrete. Which tool?",
+    ],
+    otherMail: [
+      "«Trebuie să găuresc un stâlp de beton. Cu ce încep?»",
+      "“I have to drill into a concrete post. What should I use?”",
+    ],
     question: [
       "Peretele e din beton. Cum prind raftul?",
       "How do I put up a shelf on concrete?",
@@ -79,6 +88,14 @@ const dayRequests = [
     ],
   },
   {
+    otherQuestion: [
+      "Vreau să tai o creangă din brad. Cu ce?",
+      "I need to cut a branch off my tree. What should I use?",
+    ],
+    otherMail: [
+      "«Vreau să tai lemne subțiri pentru șemineu. Ce-mi recomandați?»",
+      "“How can I cut kindling for the fireplace?”",
+    ],
     question: [
       "Am o scândură prea lungă. Cu ce o scurtez?",
       "My plank’s too long. How can I shorten it?",
@@ -92,6 +109,14 @@ const dayRequests = [
     ],
   },
   {
+    otherQuestion: [
+      "Câți metri de ghirlandă îmi trebuie la balcon? Cum măsor?",
+      "How do I measure the balcony for a garland?",
+    ],
+    otherMail: [
+      "«Vreau să măsor fereastra pentru instalația de Crăciun.»",
+      "“I need to measure my window for Christmas lights.”",
+    ],
     question: [
       "Oare îmi încape bradul în hol?",
       "Will the tree fit in my hallway?",
@@ -105,6 +130,10 @@ const dayRequests = [
     ],
   },
 ];
+function shopperQuestion(n) {
+  const request = dayRequests[n.need];
+  return n.alternate ? request.otherQuestion : request.question;
+}
 function dayRandom() {
   const d = g.day;
   d.seed = (Math.imul(1664525, d.seed) + 1013904223) >>> 0;
@@ -113,11 +142,12 @@ function dayRandom() {
 function initDay(minutes, seed = Date.now()) {
   const m = dayBalance.presets.includes(+minutes) ? +minutes : 8;
   const scale = (m / 8) ** 0.72 * dayBalance.loadScale[g.level];
-  const required = [3, 3, 2, 3].map((x) => Math.max(1, Math.round(x * scale)));
-  const volume = Math.max(
-    required[3] + 2,
-    Math.round((dayBalance.arrivals[g.level] * m) / 8),
-  );
+  // Tie assisted sales to expected footfall. A player can miss several
+  // shoppers without losing, and longer shifts still need attention late on.
+  const volume = Math.max(4, Math.round(dayBalance.arrivals[g.level] * m / 8));
+  const assisted = Math.min(volume - 2, Math.round(volume * dayBalance.advisedShare[g.level]));
+  const jobs = Math.max(1, Math.round(3 * scale));
+  const required = [jobs, jobs, Math.max(1, assisted - 1), assisted];
   g.t =
     g.sus =
     g.sales =
@@ -256,6 +286,13 @@ function dayHint() {
       "There’s room for flyers on the stand by the tree.",
     );
   if (
+    g.clients.some((n) => n.guided && !n.advised && !n.leaving && n.asking)
+  )
+    return tr(
+      "Am găsit raionul. Clientul mai așteaptă să-i recomand o sculă.",
+      "We found the aisle. The shopper still needs a recommendation.",
+    );
+  if (
     g.clients.some((n) => n.asking && !n.leaving) &&
     (!g.tasks.has(2) || !g.tasks.has(3))
   )
@@ -352,8 +389,7 @@ function dayActions(target) {
     (a) => a.advised && !a.leaving && a.mode === "decide",
   );
   if (n) {
-    const q = dayRequests[n.need],
-      request = tr(...q.question);
+    const request = tr(...shopperQuestion(n));
     const area = !n.guided && !n.advised;
     if (!n.advised)
       dayRequests.forEach((v, i) =>
@@ -364,7 +400,7 @@ function dayActions(target) {
           request +
             " " +
             (area
-              ? tr("Îl conduc la ", "I’ll show them ")
+              ? tr("Îl conduc ", "I’ll show them ")
               : tr("Îi recomand ", "I’d suggest ")) +
             tr(...(area ? v.area : v.product)).toLowerCase() +
             "?",
@@ -545,7 +581,7 @@ function dayActions(target) {
             "mail:" + i,
             [1, 6, 3][i],
             tr(...r.product),
-            tr(...dayRequests[d.mail].mail) +
+            tr(...(d.progress[1] % 2 ? dayRequests[d.mail].otherMail : dayRequests[d.mail].mail)) +
               " " +
               tr("Răspund cu ", "Reply with ") +
               tr(...r.product).toLowerCase() +
@@ -797,7 +833,7 @@ function dayComplete(job) {
       const buyer =
         n || g.clients.find((a) => a.advised && a.mode === "decide");
       if (buyer) dayQueue(buyer);
-      d.helpUntil = g.t + 10;
+      d.helpUntil = Math.max(d.helpUntil, g.t + 10);
       const paying = g.clients.find((a) => a.mode === "pay");
       if (paying) paying.until = Math.min(paying.until, g.t + 0.45);
       log("Urmează plata.", "Ready for checkout.");
@@ -815,7 +851,10 @@ function dayComplete(job) {
         n.assisted = true;
         d.assisted++;
       }
-      n.pat = Math.max(18, n.pat);
+      // Include time to reach the aisle. A slow shopper at the entrance
+      // should still have time to ask a follow-up when they reach the shelf.
+      const walk = Math.abs(n.x - dayRequests[n.need].x) / dayProfiles[n.profile][3];
+      n.pat = Math.max(18 + walk, n.pat);
       n.asking = false;
       if (kind === "guide") {
         dayCredit(2);
@@ -856,7 +895,7 @@ function dayComplete(job) {
     case "talk":
     case "hint": {
       const line = n
-        ? dayRequests[n.need].question
+        ? shopperQuestion(n)
         : kind === "hint"
           ? [dayHint(), dayHint()]
           : dayObservations[job.target] || [dayHint(), dayHint()];
@@ -1098,6 +1137,10 @@ function dayArrival() {
     talk: 0,
     asking: false,
   };
+  // Alternate phrasing separately for each item, even if requests repeat.
+  d.requestVariants ??= [false, false, false];
+  n.alternate = d.requestVariants[n.need];
+  d.requestVariants[n.need] = !n.alternate;
   g.clients.push(n);
   if (d.snowUntil > g.t && dayRandom() < 0.85 / d.uses[0]) {
     dayLeave(n, "react", 1.3);
@@ -1162,7 +1205,7 @@ function dayShopper(n, dt, queue) {
         n.mode = "ask";
         n.asking = true;
         n.until = g.t + 12 + profile[2] * 0.38;
-        dayLine(n, dayRequests[n.need].question);
+        dayLine(n, shopperQuestion(n));
       }
       break;
     case "guided":
@@ -1363,7 +1406,7 @@ function dayEvent() {
   } else if (k === 5 && g.clients.some((n) => n.asking)) {
     const n = g.clients.find((a) => a.asking);
     n.pat += 5;
-    dayLine(n, dayRequests[n.need].question);
+    dayLine(n, shopperQuestion(n));
     log("O întrebare la raft.", "A question on the shop floor.");
   } else {
     d.flurryUntil = g.t + 10;

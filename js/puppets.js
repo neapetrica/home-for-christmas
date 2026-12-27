@@ -75,12 +75,16 @@ function counterGesture(q, id, actor) {
   const lift = point
     ? (actor.speaking ? 0.92 : 0.4) + 0.09 * Math.sin(t * 7)
     : 0.55 + 0.25 * Math.sin(t * 5);
+  // Reach for a payment, draw back to the register, then return to idle.
+  const scan = clerk && actor.mode === "pay"
+    ? reduced ? 0.5 : 0.5 - 0.5 * Math.cos(t * 6)
+    : 0;
   const sleeve = clerk ? "#a03833" : "#343748";
   const shoulder = [clerk ? 259 : 263, 217];
-  const elbow = [292, 268];
+  const elbow = [292 + 9 * scan, 268 - 18 * scan];
   const hand = parcel
     ? [317, 272]
-    : [339, clerk ? 244 + lift * 21 : 270 - lift * 75];
+    : [339 + 26 * scan, clerk ? 244 + lift * 21 - 45 * scan : 270 - lift * 75];
   limb(q, shoulder, elbow, 38, sleeve, "#211b25");
   limb(q, elbow, hand, 31, sleeve, "#211b25");
   if (parcel) {
@@ -111,6 +115,7 @@ function counterGesture(q, id, actor) {
 function raiseDrill(actor, t) {
   if (!actor || actor.moving) return 0;
   if (actor.displayTime != null) return 0.46 + 0.41 * Math.sin(t * 2.1);
+  if (actor.mode === "ask") return 0.72 + 0.11 * Math.sin(t * 4.7);
   return actor.mode === "browse" ? 0.45 + 0.38 * Math.sin(t * 2.8) : 0;
 }
 
@@ -126,21 +131,29 @@ const rigs = [
   [238, 329, 61, 396, 176, 83, 166, 193, 54, 410, 58],
   [224, 318, 43, 387, 188, 65, 194, 201, 43, 330, 66],
 ];
-// Contact, compression, passing, rise, opposite contact and recovery.
-// The supporting boot moves backwards in local space as the body advances.
+// Sixteen exposures, indexed by distance so changing pace cannot restart a step.
+// The planted boot travels back one quarter-stride every four exposures.
 const steps = [
-  [1, 0, -0.12],
+  [1, 0, -0.14],
+  [0.75, 0, -0.04],
   [0.5, 0, 0],
+  [0.25, 0, 0],
   [0, 0, 0],
-  [-0.5, 0, 0.03],
-  [-1, 0, 0.13],
-  [-0.76, 19, 0.32],
-  [-0.1, 29, 0.17],
-  [0.72, 16, -0.08],
+  [-0.25, 0, 0],
+  [-0.5, 0, 0.02],
+  [-0.75, 0, 0.07],
+  [-1, 0, 0.14],
+  [-1.03, 7, 0.29],
+  [-0.85, 16, 0.38],
+  [-0.52, 23, 0.34],
+  [-0.08, 27, 0.22],
+  [0.39, 24, 0.04],
+  [0.76, 16, -0.1],
+  [0.96, 7, -0.18],
 ];
 function gait(id, actor) {
   const length = rigs[id][10];
-  return Math.floor(((actor.distance || 0) * 8) / length) % 8;
+  return Math.floor(((actor.distance || 0) * steps.length) / length) % steps.length;
 }
 function limb(q, a, b, width, color, shade) {
   const dx = b[0] - a[0],
@@ -176,17 +189,27 @@ function leg(q, id, phase, far, drop, height) {
   const [step, lift, pitch] = steps[phase];
   const dx = (step * stride * 430) / height / 4;
   const hip = [cx + (far ? 10 : -10), hem - 9 + drop];
+  // Let the heel and toe roll around their contact with the floor.
+  const roll = Math.abs(Math.sin(pitch)) * bw * (pitch > 0 ? 0.5 : 0.31);
   const foot = [
     cx + dx + (far ? 6 : -6),
-    ankle - (lift * 0.27 * (434 - hem)) / 35,
+    ankle - (lift * 0.27 * (434 - hem)) / 35 - roll - (far ? 3 : 0),
   ];
   const knee = [
-    (foot[0] + hip[0]) / 2 + 5 + lift * 0.62 + drop * 0.6,
+    (foot[0] + hip[0]) / 2 + 5 + lift * 0.76 + drop * 0.82,
     (foot[1] + hip[1]) / 2,
   ];
   const color = cloth[id];
   limb(q, hip, knee, w, color, "#271e22");
   limb(q, knee, foot, w * 0.93, color, "#30262a");
+  if (lift > 0) {
+    q.save();
+    q.translate(...knee);
+    q.rotate(Math.atan2(knee[0] - foot[0], foot[1] - knee[1]));
+    oval(q, -w * 0.07, 3, w * 0.28, 2.2, "#160e1666");
+    oval(q, w * 0.08, 6, w * 0.21, 1.6, "#ffc68e33");
+    q.restore();
+  }
   q.save();
   q.translate(foot[0], foot[1]);
   q.rotate(pitch);
@@ -327,8 +350,8 @@ const eyes = [
 function muffler(q, actor, t) {
   q.save();
   q.translate(197, 171);
-  const sway = actor?.moving
-    ? 0.14 * Math.sin((gait(4, actor) * Math.PI) / 4)
+  const sway = actor?.moving && !reduced
+    ? 0.14 * Math.sin((gait(4, actor) * Math.PI) / 8 - 0.55)
     : 0.035 * Math.sin(t * 3);
   for (let i = 0; i < 2; i++) {
     q.save();
@@ -397,7 +420,8 @@ function details(q, id, actor) {
   if (id === 1) {
     q.save();
     q.translate(233, 175);
-    q.rotate(0.22 * Math.sin(t * 5) * (actor?.moving ? 0.7 : 0.09));
+    const stride = actor?.moving && !reduced;
+    q.rotate(stride ? 0.16 * Math.sin(gait(1, actor) * Math.PI / 8 - 0.7) : 0.02 * Math.sin(t * 5));
     q.strokeStyle = "#632728";
     q.lineWidth = 5;
     q.beginPath();
@@ -468,9 +492,9 @@ function walkPose(q, id, actor, height, look, paint) {
   const phase = gait(id, actor);
   const [cx, hem, w, , , , sx, sy, sw, end] = rigs[id];
   const drop =
-    [1, 7, 0, -4][phase % 4] * [1, 1.3, 0.55, 0.8, 0.82, 1.2, 0.65, 1.45][id];
-  const swing = steps[phase][0];
-  leg(q, id, (phase + 4) % 8, true, drop, height);
+    [1, 5, 7, 4, 0, -3, -4, -2][phase % 8] * [1, 1.3, 0.55, 0.8, 0.82, 1.2, 0.65, 1.45][id];
+  const swing = Math.cos((phase - 0.65) * Math.PI / 8);
+  leg(q, id, (phase + 8) % 16, true, drop, height);
   leg(q, id, phase, false, drop, height);
   q.save();
   q.translate(cx, hem + drop);
@@ -478,6 +502,14 @@ function walkPose(q, id, actor, height, look, paint) {
     0.025 * swing - [0.042, 0.008, 0.02, 0.012, 0.06, 0.036, 0.078, 0.05][id],
   );
   q.translate(-cx, -hem);
+  if (id === 0 && !actor.dayProp) {
+    // Swing the far sleeve in opposition. Its shoulder stays under the vest.
+    q.save();
+    q.translate(266, 209);
+    q.rotate(-0.31 * swing);
+    q.drawImage(art[1], 277, 214, 36, 135, 11, 5, 36, 135);
+    q.restore();
+  }
   // Clip the torso at the jacket hem, with the distant hand still visible.
   q.save();
   q.beginPath();
@@ -536,7 +568,7 @@ function walkPose(q, id, actor, height, look, paint) {
   q.restore();
   q.save();
   q.translate(sx, sy);
-  q.rotate(swing * [0.36, 0.43, 0.18, 0.27, 0.28, 0.32, 0.18, 0.46][id]);
+  q.rotate(swing * [0.39, 0.37, 0.18, 0.27, 0.28, 0.32, 0.18, 0.38][id] * (actor.dayProp ? 0.36 : 1));
   q.translate(-sx, -sy);
   q.clip(arm);
   paint();
@@ -544,25 +576,73 @@ function walkPose(q, id, actor, height, look, paint) {
   if (id === 7) counterGesture(q, id, actor);
   q.restore();
 }
+// Anticipation, accent and rest. Passive poses never write to the simulation.
+// The same figure plays different customers, so use the profile for timing.
+function idleAccent(id, actor, t) {
+  const pace = t * (2.1 + (actor.profile || 0) * 0.41) + (actor.ticket || 0);
+  const pulse = Math.sin(pace);
+  if (id === 1) {
+    if (actor.mode === "notice") return -0.035 + 0.012 * pulse;
+    if (actor.mode === "inspect") return 0.037 + 0.022 * pulse;
+    if (actor.mode === "busy") return 0.019 * Math.sin(t * 5);
+  }
+  if (id === 2) {
+    if (actor.mode === "pay") return 0.03 - 0.024 * Math.cos(t * 6);
+    if (actor.mode === "rest") return -0.031;
+    if (actor.mode === "help") return 0.028 * Math.sin(t * 5);
+  }
+  if (id === 0) {
+    if (actor.mode === "stock") return 0.04 * (1 + pulse);
+    if (actor.serving) return 0.025 + 0.011 * Math.sin(t * 6);
+    const job = actor.day?.job;
+    if (!job) return 0;
+    const u = clamp((t - job.start) / (job.until - job.start), 0, 1);
+    if (job.id === "load" || job.id === "stock")
+      return 0.067 * Math.sin(u * Math.PI);
+    if (job.id === "candy") return -0.046 * u;
+    if (job.id === "phone") return -0.018 + 0.014 * Math.sin(t * 5);
+    return 0.019 + 0.014 * Math.sin(t * 8);
+  }
+  if (actor.mode === "browse") return 0.024 + 0.025 * pulse;
+  if (actor.mode === "ask") return 0.018 + 0.029 * pulse;
+  if (actor.mode === "decide") return 0.022 * Math.sin(t * 8);
+  if (actor.mode === "queue" && actor.profile === 0) return 0.021 * Math.sin(t * 6);
+  return 0;
+}
+
+// Each reaction has a different rhythm, measured from its own start time.
+function reactionPose(q, id, actor) {
+  const elapsed = Math.floor((g.t - actor.emoteAt) * 12) / 12;
+  const u = clamp(elapsed / (actor.emoteEnd - actor.emoteAt), 0, 1);
+  const envelope = Math.sin(Math.PI * u);
+  const beat = Math.sin(u * Math.PI * [2, 4, 6, 2, 4, 3, 8, 2][id]);
+  const spring = envelope * (0.65 + 0.35 * beat);
+  const jump = [8, 0, 4, 1, 0, 13, 3, 22][id] * spring;
+  const lean = [0.048, 0.053, 0.027, -0.038, -0.06, -0.066, -0.03, -0.08][id];
+  q.translate(rigs[id][0], 434 - jump);
+  q.rotate(envelope * lean + beat * envelope * 0.026);
+  q.scale(1, 1 + [0.009, 0.008, 0.013, 0.01, 0.014, 0.012, 0.027, 0.015][id] * beat * envelope);
+  q.translate(-rigs[id][0], -434);
+}
 function puppet(q, id, x, y, height, dir = 1, actor = null, look = null) {
   if (!ready(art[1])) return;
   const emotion =
     actor?.displayTime == null &&
     reacting(actor) &&
     ready(art[2]) &&
-    !(id === 0 && actor.moving);
+    !actor.moving;
   const sheet = emotion ? art[2] : art[1];
   const paint = () => {
     // Hide the baked resting hand when the far arm is articulated.
     const lifted =
       !emotion &&
       actor &&
-      (!actor.moving || id === 7 || actor.dayProp) &&
+      (!actor.moving || id === 7 || actor.dayProp || (id === 0 && !reduced)) &&
       !actor.observing &&
       (id === 7 ||
         id === 2 ||
         (id === 0 &&
-          (actor.dayProp || actor.serving || actor.displayTime != null)));
+          (actor.dayProp || actor.serving || actor.displayTime != null || (actor.moving && !reduced))));
     const raised =
       id === 1 &&
       !emotion &&
@@ -584,7 +664,8 @@ function puppet(q, id, x, y, height, dir = 1, actor = null, look = null) {
       q.save();
       const mask = new Path2D();
       mask.rect(0, 0, 443, 442);
-      mask.rect(id === 0 ? 279 : id === 7 ? 273 : 269, 246, 150, 101);
+      if (id === 0 && actor.moving && !reduced) mask.rect(278, 214, 38, 135);
+      else mask.rect(id === 0 ? 279 : id === 7 ? 273 : 269, 246, 150, 101);
       q.clip(mask, "evenodd");
     }
     q.drawImage(sheet, atlasX(id), atlasY(id), 443, 442, 0, 0, 443, 442);
@@ -602,18 +683,7 @@ function puppet(q, id, x, y, height, dir = 1, actor = null, look = null) {
   q.scale((dir * height) / 430, height / 430);
   q.translate(-rigs[id][0], -434);
   if (emotion) {
-    const elapsed = Math.floor((g.t - actor.emoteAt) * 12) / 12;
-    const impulse = Math.sin(
-      Math.PI * clamp(elapsed / (actor.emoteEnd - actor.emoteAt), 0, 1),
-    );
-    const jump = reduced ? 0 : [10, 0, 8, 2, 0, 16, 6, 24][id];
-    if (!reduced) {
-      q.translate(rigs[id][0], 434 - jump * impulse);
-      q.rotate(
-        impulse * [0.055, -0.068, 0.06, -0.045, 0.075, -0.09, 0.05, -0.09][id],
-      );
-      q.translate(-rigs[id][0], -434);
-    }
+    if (!reduced) reactionPose(q, id, actor);
     paint();
     if (look) playerDetails(q, look, paint, true);
   } else if (actor?.moving && !reduced)
@@ -621,15 +691,15 @@ function puppet(q, id, x, y, height, dir = 1, actor = null, look = null) {
   else {
     if (actor && !reduced && !film) {
       // Stop-motion hold poses pivot at the boots, keeping the contact point fixed.
+      const t = actingTime(actor);
       const beat =
-        (Math.floor(actingTime(actor) * 8) / 8) * (1.9 + id * 0.13) +
+        (Math.floor(t * 8) / 8) * (1.9 + id * 0.13) +
         id +
         (actor.ticket || 0);
       const breath = Math.sin(beat);
-      const lean =
-        id === 1 && actor.mode === "notice" ? 0.045 : id === 2 ? 0.016 : 0.009;
+      const lean = id === 2 ? 0.016 : 0.009;
       q.translate(rigs[id][0], 434);
-      q.rotate(lean * Math.sin(beat * 0.68));
+      q.rotate(lean * Math.sin(beat * 0.68) + idleAccent(id, actor, t));
       q.scale(1, 1 + 0.008 * breath);
       q.translate(-rigs[id][0], -434);
     }
