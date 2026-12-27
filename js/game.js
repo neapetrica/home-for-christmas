@@ -590,6 +590,10 @@ function expireChain() {
   g.mult = Math.min(4, 1 + Math.floor(g.chain.length / 2));
 }
 function register(k) {
+  if (typeof startVignette === "function") {
+    const witness = g.clients.find(n => !n.leaving);
+    startVignette(false, k, witness ? witness.type - 4 : -1);
+  }
   g.tricks.add(k);
   g.chain = g.chain.filter((a) => a.k !== k);
   g.chain.push({ k, t: g.t });

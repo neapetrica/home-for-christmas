@@ -11,27 +11,111 @@ function talkingNow(actor, t) {
     (actor.displayTime != null ? actor.speaking : actor.talk > g.t)
   );
 }
-const mouths = [
-  [271, 136],
-  [292, 127],
-  [276, 143],
-  [270, 144],
-  [281, 132],
-  [276, 139],
-  [272, 121],
-  [280, 112],
-];
-function speakPose(q, id, actor, t) {
-  if (!talkingNow(actor, t)) return;
-  const [x, y] = mouths[id];
-  const open = [2, 5, 8, 4, 0, 3, 6, 0, 1][Math.floor(t * 12) % 9];
-  if (!open) return;
+// Each face keeps its own eye spacing, mouth line and collar joint in atlas units.
+// The open part of the collar is behind the head. It covers the cut edge as the
+// chin turns toward a purchase or pulls back in alarm.
+const faceRig = [
+  // mouth x,y, angle, neck x,y, head silhouette below the chin
+  [274, 138, .09, 229, 163, "M120 144 L195 157 Q234 180 319 177"],
+  [278, 126, -.23, 228, 158, "M100 121 L153 130 Q240 185 322 178"],
+  [278, 144, .12, 233, 165, "M100 179 L189 181 L223 165 Q260 184 310 170"],
+  [277, 153, -.07, 226, 161, "M110 138 L181 153 Q250 193 320 179"],
+  [289, 136, .38, 223, 161, "M113 144 L201 173 Q275 220 350 197"],
+  [282, 136, .27, 247, 155, "M110 122 L201 145 Q270 182 335 157"],
+  [270, 120, .25, 220, 136, "M109 109 L160 119 Q246 171 329 159"],
+  [274, 115, .45, 237, 135, "M139 119 L197 128 Q256 154 335 161"],
+].map(([x,y,a,nx,ny,bottom]) => {
+  const head = new Path2D(bottom + " V0 H0 V124 Z");
+  const body = new Path2D();
+  body.rect(0,0,443,442);
+  body.addPath(head);
+  return {x,y,a,nx,ny,head,body};
+});
+const fullReactions = ["wink","angry","laugh","surprise","disgust","surprise","laugh","surprise"];
+function facialCue(id, actor, emote) {
+  if (!actor) return "";
+  if (actor.expression) return actor.expression;
+  if (emote) {
+    if (actor.mode === "complain" || actor.complaint) return "angry";
+    if (id === 0 && actor.candy) return "worry";
+    if (g.stink > 0 && (id === 2 || id > 3)) return "disgust";
+    if (id >= 4 && actor.profile != null) {
+      const effect = g.day?.effect;
+      if (effect && actor.emoteAt >= effect.t && actor.emoteAt < effect.t + 1) {
+        if (effect.k === 0 || effect.k === 4) return "surprise";
+        if (effect.k === 5) return "angry";
+        if (effect.k === 6) return actor.leaving ? "curious" : "laugh";
+      }
+      if (actor.asking) return "worry";
+    }
+    return fullReactions[id];
+  }
+  if (actor.moving) return "";
+  if (id === 0 && actor.serving) return "curious";
+  if (id === 1) {
+    if (actor.mode === "notice") return "surprise";
+    if (actor.mode === "inspect" || actor.mode === "investigate") return "angry";
+  }
+  if (actor.mode === "complain") return "angry";
+  if (actor.mode === "decide") return actor.advised ? "wink" : "worry";
+  if (actor.mode === "ask" || actor.asking)
+    return ["worry","curious","angry","curious","curious","worry"][actor.profile] || "curious";
+  if (actor.mode === "browse" && actor.profile === 4) return "curious";
+  return "";
+}
+function nodAngle(id, actor, face, t) {
+  if (!face || reduced || actor.moving) return 0;
+  const beat = t * (4 + (actor.profile || 0) * .27) + (actor.ticket || 0);
+  if (face === "laugh") return -.11 + .045 * Math.cos(beat * 2.8);
+  if (face === "angry") return .075 + .04 * Math.sin(beat * 1.8);
+  if (face === "wink") return .04 * Math.cos(beat);
+  if (face === "disgust") return -.09 + .055 * Math.cos(beat * 2.2);
+  if (face === "surprise") return -.112 + .024 * Math.sin(beat);
+  if (face === "worry") return -.047 + .058 * Math.cos(beat);
+  return .047 + .045 * Math.sin(beat);
+}
+function turnHead(q, id, angle) {
+  const {nx,ny} = faceRig[id];
+  q.translate(nx,ny);
+  q.rotate(angle);
+  q.translate(-nx,-ny);
+}
+function puppetMouth(q, id, face, speaking, t) {
+  const {x,y,a} = faceRig[id];
+  let open = speaking ? [2,5,8,4,0,3,6,0,1][Math.floor(t*12)%9] : 0;
+  let width = 12;
+  if (face === "surprise") {
+    open = 10 + Math.cos(t * 7) * 2;
+    width = 8;
+  } else if (face === "laugh") {
+    open = 10 + 3 * Math.cos(t * 13);
+    width = 17;
+  } else if (face === "angry" && speaking) open += 3;
+  if (!open && !["angry","disgust","worry"].includes(face)) return;
   q.save();
-  q.translate(x, y);
-  q.rotate(-0.07);
-  oval(q, 0, 0, 13, open, "#4d201a");
-  oval(q, 1, open * 0.45, 7, open * 0.34, "#ce735e");
-  if (open >= 6) oval(q, 0, -open * 0.56, 9, 1.5, "#f9d99d");
+  q.translate(x,y);
+  q.rotate(a);
+  if (open > 0) {
+    oval(q,0,0,width + 1.5,open + 1.5,"#a34e32bb");
+    oval(q,0,0,width,open,"#411c1b");
+    oval(q,1,open*.45,width*.6,open*.34,"#ce735e");
+    if (open >= 6 && face !== "surprise")
+      oval(q,0,-open*.56,width*.7,1.9,"#f9d99d");
+  } else {
+    q.lineCap = "round";
+    q.lineWidth = 6;
+    q.strokeStyle = "#b35f40";
+    q.beginPath();
+    q.moveTo(-14,-1);
+    q.quadraticCurveTo(-3,6,13,0);
+    q.stroke();
+    q.strokeStyle = "#4a231c";
+    q.lineWidth = 4;
+    q.beginPath();
+    q.moveTo(-15,3);
+    q.quadraticCurveTo(-1,-7,13,0);
+    q.stroke();
+  }
   q.restore();
 }
 function mitt(q, x, y, a, point) {
@@ -322,32 +406,166 @@ const eyes = [
     [280, 76, 6],
   ],
   [
-    [259, 108, 11],
-    [288, 102, 6],
+    [258, 108, 10],
+    [286, 102, 6],
   ],
   [
     [251, 105, 10],
     [276, 100, 6],
   ],
   [
-    [266, 93, 9],
+    [266, 93, 8],
     [290, 87, 6],
   ],
   [
-    [264, 105, 10],
-    [292, 102, 6],
+    [265, 105, 10],
+    [293, 102, 6],
   ],
   [
-    [254, 85, 8],
+    [253, 85, 8],
     [276, 80, 5],
   ],
   [
-    [266, 78, 8],
+    [265, 78, 8],
     [284, 74, 4],
   ],
 ];
+function beadEyes(q, id, actor, face, t) {
+  const pace = t + id*.53 + (actor?.ticket || 0)*.35;
+  const blink = t && pace % (3.45 + id*.17) < .14;
+  if (!face && !blink) return;
+  const wide = face === "surprise";
+  const glancing = face === "curious" || face === "worry";
+  const glance = !reduced && glancing && pace % 2.4 < .63;
+  const wink = face === "wink" && (actor.expression || pace % 1.65 < .31);
+  q.save();
+  q.lineCap = "round";
+  for (const [j, [x, y, r]] of eyes[id].entries()) {
+    const closed = blink || face === "disgust" || face === "laugh" || (!j && wink);
+    if (closed) {
+      const skin = q.createLinearGradient(x,y-r,x,y+r);
+      skin.addColorStop(0,"#bc7451");
+      skin.addColorStop(.55,"#eab489");
+      skin.addColorStop(1,"#d18b67");
+      oval(q,x,y,r+1,r+1,skin);
+      q.strokeStyle = "#573125";
+      q.lineWidth = 3;
+      q.beginPath();
+      q.moveTo(x-r,y+1);
+      q.quadraticCurveTo(x,y + (blink ? 5 : -8),x+r,y);
+      q.stroke();
+    } else if (wide || glancing || face === "angry") {
+      const b = r * (wide ? 1.26 : 1);
+      const bead = q.createRadialGradient(x+2,y-2,1,x,y,b+1);
+      bead.addColorStop(0,"#fff9e6");
+      bead.addColorStop(.74,"#eedcc1");
+      bead.addColorStop(1,"#bf8563");
+      oval(q,x,y,b,b+1,bead);
+      const px = x + b * (glance ? -.24 : .34);
+      const py = y + (glance ? 2 : 0);
+      oval(q,px,py,r*.48,r*.74,"#2b1d1b");
+      oval(q,px+.6,py+.5,r*.31,r*.59,"#181420");
+      oval(q,px+1,py-r*.35,r*.18,r*.16,"#fffdf4");
+    }
+    if (face === "angry" || face === "disgust" || face === "worry") {
+      const dy = (face === "worry" ? -1 : 1) * (j ? -1 : 1);
+      q.strokeStyle = ["#583222","#776354","#6b3521","#39251e","#a8937c","#974020","#492b23","#965030"][id];
+      q.lineWidth = j ? 4 : 6;
+      q.beginPath();
+      q.moveTo(x-r-1,y-r-3-5*dy);
+      q.quadraticCurveTo(x,y-r-4,x+r+1,y-r-3+5*dy);
+      q.stroke();
+    }
+  }
+  q.restore();
+}
+
+// Two shoppers use the same underlying rigs as other customers. Tailor their
+// felt directly on transparent cells to keep the weave. At most four tiles.
+const shopperCostumes = new Map();
+function shopperCell(id, profile, reaction) {
+  const base = art[reaction ? 2 : 1];
+  if (!((id === 4 && profile === 4) || (id === 5 && profile === 5))) return base;
+  const key = profile * 2 + Number(reaction);
+  if (shopperCostumes.has(key)) return shopperCostumes.get(key);
+  const cell = document.createElement("canvas");
+  cell.width = 443;
+  cell.height = 442;
+  const q = cell.getContext("2d");
+  const draw = () => q.drawImage(base,atlasX(id),atlasY(id),443,442,0,0,443,442);
+  draw();
+  const curious = profile === 4;
+  const outline = curious
+    ? reaction
+      ? "M21 0 H250 V41 Q194 45 100 118 L21 117 Z"
+      : "M108 0 H319 V58 Q274 43 154 108 L108 108 Z"
+    : reaction
+      ? "M105 150 Q212 205 261 172 L292 151 L310 167 L286 220 L315 350 L137 352 L121 264 L98 245 L69 229 Z"
+      : "M140 183 L190 171 L232 201 L295 200 L293 257 L272 299 L302 319 L300 337 L147 337 L143 307 L160 278 L134 257 Z";
+  q.save();
+  q.clip(new Path2D(outline));
+  q.fillStyle = curious ? "#197378" : "#126750";
+  q.globalCompositeOperation = "source-atop";
+  q.globalAlpha = .92;
+  q.fillRect(0,0,443,442);
+  q.globalCompositeOperation = "soft-light";
+  draw();
+  q.restore();
+  shopperCostumes.set(key,cell);
+  return cell;
+}
+function winterExtras(q, actor, reaction) {
+  if (actor?.profile === 4 && !reaction) {
+    q.save();
+    q.strokeStyle = "#382820";
+    q.lineWidth = 3.6;
+    q.beginPath();
+    q.moveTo(205,105);
+    q.lineTo(250,91);
+    q.moveTo(281,89);
+    q.lineTo(285,86);
+    q.stroke();
+    for (const [x,y,r] of [[266,94,15],[293,86,9]]) {
+      q.beginPath();
+      q.ellipse(x,y,r,17,-.28,0,7);
+      q.stroke();
+      oval(q,x,y,r,15,"#75c6da21");
+      oval(q,x-5,y-8,4,2,"#fffad3bd");
+    }
+    q.restore();
+  } else if (actor?.profile === 5) {
+    q.save();
+    q.translate(reaction ? 151 : 214, reaction ? 118 : 113);
+    q.rotate(reaction ? -.22 : 0);
+    q.lineWidth = 11;
+    q.strokeStyle = "#821c27";
+    q.beginPath();
+    q.moveTo(0,0);
+    q.bezierCurveTo(-31,-102,3,-97,50,-92);
+    q.stroke();
+    const fluff = q.createRadialGradient(6,-6,2,0,0,29);
+    fluff.addColorStop(0,"#f86443");
+    fluff.addColorStop(.73,"#ae2023");
+    fluff.addColorStop(1,"#561721");
+    oval(q,0,0,25,30,fluff);
+    q.strokeStyle = "#fff1bd";
+    q.lineWidth = 2.4;
+    for (let k=0;k<6;k++) {
+      q.rotate(Math.PI/3);
+      q.beginPath();
+      q.moveTo(0,0);
+      q.lineTo(0,14);
+      q.moveTo(-4,12);
+      q.lineTo(0,8);
+      q.lineTo(4,12);
+      q.stroke();
+    }
+    q.restore();
+  }
+}
 // Tartan wool. Both tails share the neck pivot, with a shorter lag on the back fold.
 function muffler(q, actor, t) {
+  const green = actor?.profile === 4;
   q.save();
   q.translate(197, 171);
   const sway = actor?.moving && !reduced
@@ -357,7 +575,7 @@ function muffler(q, actor, t) {
     q.save();
     q.rotate(0.32 - i * 0.44 + sway * (1 + i));
     const len = 81 - i * 16;
-    q.fillStyle = "#731b1d";
+    q.fillStyle = green ? "#123937" : "#731b1d";
     q.fillRect(-13, 0, 26, len);
     for (let k = 0; k < len; k += 13) {
       q.fillStyle = "#352025";
@@ -371,8 +589,8 @@ function muffler(q, actor, t) {
     q.restore();
   }
   q.rotate(0.13);
-  oval(q, 15, 2, 65, 21, "#40181a");
-  oval(q, 14, -3, 64, 18, "#972627");
+  oval(q, 15, 2, 65, 21, green ? "#0f302f" : "#40181a");
+  oval(q, 14, -3, 64, 18, green ? "#166357" : "#972627");
   for (let i = -43; i < 75; i += 9)
     oval(q, i, -3, 2, 12 - Math.abs(i - 15) * 0.1, "#e4995a87");
   q.restore();
@@ -402,21 +620,6 @@ function supervisorPose(q, actor) {
 }
 function details(q, id, actor) {
   const t = actingTime(actor);
-  speakPose(q, id, actor, t);
-  if (
-    t &&
-    (t + id * 0.53 + (actor.ticket || 0) * 0.35) % (3.45 + id * 0.17) < 0.14
-  ) {
-    for (const [x, y, r] of eyes[id]) {
-      oval(q, x, y, r + 2, r + 2, "#d69d76");
-      q.beginPath();
-      q.moveTo(x - r, y);
-      q.quadraticCurveTo(x, y + 5, x + r, y);
-      q.lineWidth = 2.7;
-      q.strokeStyle = "#53321e";
-      q.stroke();
-    }
-  }
   if (id === 1) {
     q.save();
     q.translate(233, 175);
@@ -455,6 +658,30 @@ function details(q, id, actor) {
     );
     q.translate(288 + lift * 9, 253 - 54 * lift);
     q.rotate(-0.33 + 0.055 * Math.sin(t * 5) + lift * 0.19);
+    if (actor?.profile === 4) {
+      q.rotate(.27 + lift * .36);
+      q.fillStyle = "#3e211a";
+      q.fillRect(-6,-18,17,75);
+      q.fillStyle = "#d9a85d";
+      q.fillRect(-6,-19,17,14);
+      q.fillRect(-4,0,3,44);
+      oval(q,3,-48,32,32,"#b6f6ff33");
+      q.beginPath();
+      q.arc(3,-48,32,0,Math.PI*2);
+      q.lineWidth = 9;
+      q.strokeStyle = "#402522";
+      q.stroke();
+      q.lineWidth = 4;
+      q.strokeStyle = "#f4c674";
+      q.stroke();
+      q.beginPath();
+      q.arc(3,-48,22,3.55,4.76);
+      q.strokeStyle = "#fbffffbf";
+      q.stroke();
+      mitt(q,1,25,.19,false);
+      q.restore();
+      return;
+    }
     const plastic = q.createLinearGradient(0, -33, 0, 14);
     plastic.addColorStop(0, "#6eacaf");
     plastic.addColorStop(0.24, "#215864");
@@ -481,9 +708,10 @@ function details(q, id, actor) {
   }
 }
 
-function playerDetails(q, look, paint, expression) {
+function playerDetails(q, look, expression, angle = 0) {
   employeeVest(q, look, expression);
   q.save();
+  if (angle) turnHead(q,0,angle);
   if (expression) q.translate(-26, 6);
   costume(q, look, false);
   q.restore();
@@ -542,7 +770,7 @@ function walkPose(q, id, actor, height, look, paint) {
   body.addPath(arm);
   q.clip(body, "evenodd");
   paint();
-  if (look) playerDetails(q, look, paint, false);
+  if (look) playerDetails(q, look, false);
   q.restore();
   // Inner lining under the swinging arm.
   q.save();
@@ -571,7 +799,7 @@ function walkPose(q, id, actor, height, look, paint) {
   q.rotate(swing * [0.39, 0.37, 0.18, 0.27, 0.28, 0.32, 0.18, 0.38][id] * (actor.dayProp ? 0.36 : 1));
   q.translate(-sx, -sy);
   q.clip(arm);
-  paint();
+  paint(true);
   q.restore();
   if (id === 7) counterGesture(q, id, actor);
   q.restore();
@@ -611,14 +839,18 @@ function idleAccent(id, actor, t) {
 }
 
 // Each reaction has a different rhythm, measured from its own start time.
-function reactionPose(q, id, actor) {
-  const elapsed = Math.floor((g.t - actor.emoteAt) * 12) / 12;
-  const u = clamp(elapsed / (actor.emoteEnd - actor.emoteAt), 0, 1);
+function reactionPose(q, id, actor, face) {
+  const u = actor.reactionPhase != null
+    ? clamp(actor.reactionPhase, 0, 1)
+    : clamp(Math.floor((g.t - actor.emoteAt) * 12) / (12 * (actor.emoteEnd - actor.emoteAt)), 0, 1);
   const envelope = Math.sin(Math.PI * u);
   const beat = Math.sin(u * Math.PI * [2, 4, 6, 2, 4, 3, 8, 2][id]);
   const spring = envelope * (0.65 + 0.35 * beat);
-  const jump = [8, 0, 4, 1, 0, 13, 3, 22][id] * spring;
-  const lean = [0.048, 0.053, 0.027, -0.038, -0.06, -0.066, -0.03, -0.08][id];
+  // A double take, a recoiling chin, or a nod are performed around the soles.
+  const jump = face === "surprise" ? 23 * Math.max(0, Math.sin(Math.min(1,u*2.7) * Math.PI))
+    : [8, 0, 4, 1, 0, 13, 3, 22][id] * spring;
+  const lean = face === "angry" ? .089 : face === "disgust" ? -.094 :
+    [0.048, 0.053, 0.027, -0.038, -0.06, -0.066, -0.03, -0.08][id];
   q.translate(rigs[id][0], 434 - jump);
   q.rotate(envelope * lean + beat * envelope * 0.026);
   q.scale(1, 1 + [0.009, 0.008, 0.013, 0.01, 0.014, 0.012, 0.027, 0.015][id] * beat * envelope);
@@ -626,13 +858,19 @@ function reactionPose(q, id, actor) {
 }
 function puppet(q, id, x, y, height, dir = 1, actor = null, look = null) {
   if (!ready(art[1])) return;
-  const emotion =
-    actor?.displayTime == null &&
-    reacting(actor) &&
-    ready(art[2]) &&
-    !actor.moving;
-  const sheet = emotion ? art[2] : art[1];
-  const paint = () => {
+  const emote = actor && !actor.moving && (actor.reactionPhase != null ||
+    (actor.displayTime == null && reacting(actor)));
+  const t = actingTime(actor);
+  const face = facialCue(id,actor,emote);
+  const emotion = !!emote && face === fullReactions[id] && ready(art[2]);
+  const angle = emotion ? 0 : nodAngle(id,actor,face,t);
+  const sheet = shopperCell(id,actor?.profile,emotion);
+  const sx = sheet.width === 443 ? 0 : atlasX(id), sy = sheet.width === 443 ? 0 : atlasY(id);
+  const paint = (armOnly = false) => {
+    if (armOnly) {
+      q.drawImage(sheet,sx,sy,443,442,0,0,443,442);
+      return;
+    }
     // Hide the baked resting hand when the far arm is articulated.
     const lifted =
       !emotion &&
@@ -668,8 +906,28 @@ function puppet(q, id, x, y, height, dir = 1, actor = null, look = null) {
       else mask.rect(id === 0 ? 279 : id === 7 ? 273 : 269, 246, 150, 101);
       q.clip(mask, "evenodd");
     }
-    q.drawImage(sheet, atlasX(id), atlasY(id), 443, 442, 0, 0, 443, 442);
+    if (angle) {
+      const {nx,ny,body} = faceRig[id];
+      oval(q,nx,ny,35,18,"#713b2b");
+      q.save();
+      q.clip(body,"evenodd");
+      q.drawImage(sheet,sx,sy,443,442,0,0,443,442);
+      q.restore();
+      q.save();
+      turnHead(q,id,angle);
+      q.clip(faceRig[id].head);
+      q.drawImage(sheet,sx,sy,443,220,0,0,443,220);
+      q.restore();
+    } else q.drawImage(sheet,sx,sy,443,442,0,0,443,442);
     if (lifted || raised) q.restore();
+    q.save();
+    if (angle) turnHead(q,id,angle);
+    if (!emotion) {
+      beadEyes(q,id,actor,face,t);
+      puppetMouth(q,id,face,talkingNow(actor,t),t);
+    }
+    winterExtras(q, actor, emotion);
+    q.restore();
     if (!emotion) details(q, id, actor);
   };
   q.save();
@@ -682,10 +940,10 @@ function puppet(q, id, x, y, height, dir = 1, actor = null, look = null) {
   if (look?.hidden) q.globalAlpha = highContrast ? 0.75 : 0.42;
   q.scale((dir * height) / 430, height / 430);
   q.translate(-rigs[id][0], -434);
+  if (emote && !reduced) reactionPose(q, id, actor, face);
   if (emotion) {
-    if (!reduced) reactionPose(q, id, actor);
     paint();
-    if (look) playerDetails(q, look, paint, true);
+    if (look) playerDetails(q, look, true);
   } else if (actor?.moving && !reduced)
     walkPose(q, id, actor, height, look, paint);
   else {
@@ -704,7 +962,7 @@ function puppet(q, id, x, y, height, dir = 1, actor = null, look = null) {
       q.translate(-rigs[id][0], -434);
     }
     paint();
-    if (look) playerDetails(q, look, paint, false);
+    if (look) playerDetails(q, look, false, angle);
     counterGesture(q, id, actor);
     if (id === 1) supervisorPose(q, actor);
   }

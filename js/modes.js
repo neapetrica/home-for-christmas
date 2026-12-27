@@ -227,6 +227,8 @@ function modeUI() {
   $("mixTitle").textContent = tr("Sunet", "Sound");
   $("musicLabel").textContent = tr("Muzică", "Music");
   $("effectsLabel").textContent = tr("Efecte", "Effects");
+  if ($("ambienceLabel")) $("ambienceLabel").textContent = tr("Ambianță", "Ambience");
+  if (typeof trackTitle === "function") trackTitle();
   $("closeMix").textContent = tr("Închide", "Close");
   $("muteMix").textContent = muted
     ? tr("Pornește sunetul", "Enable audio")

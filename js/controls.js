@@ -8,6 +8,7 @@ function loop(t) {
     requestAnimationFrame(loop);
     return;
   }
+  const screenDt = dt;
   if (choice.open) dt *= 0.1;
   if (
     state === "menu" &&
@@ -43,6 +44,7 @@ function loop(t) {
     }
   }
   if (isDay() && state === "play") dayFrame(t);
+  if (typeof tickVignette === "function") tickVignette(screenDt);
   if (typeof scoreTick === "function") scoreTick(t);
   // The rendered shop behind a modal does not need the walking frame rate.
   // Keep the game clock, route tracking, deadlines and autosave independent.
@@ -311,6 +313,7 @@ $("add").onclick = () => {
 $("resetLab").onclick = resetLab;
 $("mix").onclick = () => {
   if (["play", "film"].includes(state)) pause();
+  if (typeof trackTitle === "function") trackTitle();
   $("mixer").showModal();
 };
 $("closeMix").onclick = () => $("mixer").close();

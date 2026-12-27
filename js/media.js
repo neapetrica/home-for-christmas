@@ -1,10 +1,38 @@
 // Adaptive instrumental score. Every source is local to the Pages project.
-const scoreNames = ["lejer", "suspans", "grav"];
 const scoreURL = mood => "./assets/audio/" + mood + ".mp3";
 const scoreTracks = new Map();
 let scoreMood = "lejer", scoreOwner, scoreHold = 0, scoreCheck = 0;
 let nativeMusic, nativePrevious, nativeAt = 0, nativeTarget = 0;
-let scorePlaying = "", scoreLoading = false;
+let scorePlaying = "", scoreLevel = 0, jokeOwner, jokeUntil = 0;
+const loadingTracks = new Set(), retryAfter = new Map();
+const roomTracks = new Map();
+const scoreTitles = {
+  lejer:["Liniște de Ajun","Christmas Eve"],
+  forfota:["Forfotă la casă","Till Swing"],
+  nazbatii:["Năzbâtii printre rafturi","Mischief in the Aisles"],
+  suspans:["În vizor","Under Watch"],
+  grav:["Ultimul avertisment","Last Warning"]
+};
+function trackTitle() {
+  const el = $("musicNow");
+  if (el) el.textContent = "♫  " + tr(...scoreTitles[scorePlaying || scoreMood]);
+}
+function cueMischief() {
+  jokeOwner = g;
+  jokeUntil = g.t + 7.5;
+  scoreCheck = 0;
+}
+function scoreSelection(level) {
+  if (!g || state === "menu") return "lejer";
+  if (state === "dayResult" || state === "end" || film?.outro)
+    return level === 2 ? "grav" : "forfota";
+  if (state === "film") return "lejer";
+  if (level === 2) return "grav";
+  if ((jokeOwner === g && g.t < jokeUntil) || g.snow > 0) return "nazbatii";
+  if (level) return "suspans";
+  // Alternate a quiet verse and swing. A busy checkout brings swing in early.
+  return (g.day && dayInside() >= 3) || Math.floor(g.t / 43) % 2 ? "forfota" : "lejer";
+}
 
 function sceneIntensity() {
   if (!g || state === "menu") return 0;
@@ -32,18 +60,30 @@ function scoreTick(now) {
   if (muted || document.hidden || state === "paused" || (!nativeMusic && !audio)) return;
   if (now >= scoreCheck || scoreOwner !== g) {
     scoreCheck = now + 150;
-    const level = sceneIntensity(), before = scoreNames.indexOf(scoreMood);
+    const level = sceneIntensity(), before = scoreLevel;
     // Escalate immediately. Do not bounce between tracks on a passing glance.
     if (scoreOwner !== g || state === "menu" || state === "dayResult" ||
         state === "end" || film?.outro || level >= before || now >= scoreHold) {
       if (level !== before || scoreOwner !== g)
         scoreHold = now + (level === 2 ? 3600 : 2700);
-      scoreMood = scoreNames[level];
+      scoreLevel = level;
+      scoreMood = scoreSelection(level);
       scoreOwner = g;
     }
+    roomMix(false);
     if (nativeMusic) {
       if (scorePlaying !== scoreMood && mixer.music) nativeSwitch(scoreMood, now);
-    } else applyScore();
+    } else if (mixer.music) {
+      loadScore();
+      applyScore();
+      for (const [name, track] of scoreTracks) {
+        if (name !== scorePlaying && track.retire && track.retire < audio.currentTime) {
+          track.source.stop();
+          track.gain.disconnect();
+          scoreTracks.delete(name);
+        }
+      }
+    }
   }
   if (nativeMusic && nativePrevious) {
     const k = Math.max(0, Math.min(1, (now - nativeAt) / 1200));
@@ -64,40 +104,91 @@ function applyScore() {
   const now = audio.currentTime;
   for (const [mood, track] of scoreTracks) {
     const level = track.gain.gain;
-    const value = level.value;
-    level.cancelScheduledValues(now);
-    level.setValueAtTime(value, now);
-    level.linearRampToValueAtTime(mood === wanted ? 1 : 0, now + (scorePlaying ? 1.25 : .35));
+    rampMix(level, mood === wanted ? 1 : 0, scorePlaying ? 1.25 : .35);
+    track.retire = mood === wanted ? 0 : now + 1.65;
   }
   scorePlaying = wanted;
   theme = scoreTracks.get(wanted).source;
 }
-async function loadScore() {
-  if (scoreLoading || !audio || nativeMusic || !mixer.music) return;
-  scoreLoading = true;
-  for (const mood of scoreNames) {
-    try {
-      const response = await fetch(scoreURL(mood));
-      if (!response.ok) continue;
-      const buffer = await audio.decodeAudioData(await response.arrayBuffer());
-      const source = audio.createBufferSource(), gain = audio.createGain();
-      source.buffer = buffer;
-      source.loop = true;
-      gain.gain.value = 0;
-      source.connect(gain);
-      gain.connect(musicBus);
-      source.start();
-      scoreTracks.set(mood, {source, gain});
-      applyScore();
-    } catch {
-      // A missed file must not interrupt the shift or silence working cues.
+function rampMix(level, target, seconds) {
+  const now = audio.currentTime;
+  const value = level.value;
+  level.cancelScheduledValues(now);
+  level.setValueAtTime(value, now);
+  level.linearRampToValueAtTime(target, now + seconds);
+}
+// Decode only the current cue. A late download cannot take over a new scene.
+async function loadLoop(name, room) {
+  if (loadingTracks.has(name) || performance.now() < (retryAfter.get(name) || 0)) return;
+  loadingTracks.add(name);
+  try {
+    const response = await fetch(scoreURL(name));
+    if (!response.ok) throw Error("audio");
+    const buffer = await audio.decodeAudioData(await response.arrayBuffer());
+    if (nativeMusic || (!room && name !== scoreMood)) return;
+    const source = audio.createBufferSource(), gain = audio.createGain();
+    source.buffer = buffer;
+    source.loop = true;
+    gain.gain.value = 0;
+    source.connect(gain);
+    gain.connect(room ? audio.destination : musicBus);
+    source.start();
+    (room ? roomTracks : scoreTracks).set(name, {source, gain});
+    if (room) roomMix(muted || document.hidden || state === "paused");
+    else applyScore();
+  } catch {
+    retryAfter.set(name, performance.now() + 30000);
+    if (!room && scoreMood === name && !scorePlaying && !nativeMusic) nativeStart();
+  } finally {
+    loadingTracks.delete(name);
+  }
+}
+function loadScore() {
+  if (!audio || nativeMusic || !mixer.music || scoreTracks.has(scoreMood)) return;
+  loadLoop(scoreMood, false);
+}
+// Room tone and outdoor air follow the character even with the score off.
+function roomMix(quiet) {
+  if (!nativeMusic && !audio) return;
+  const enabled = !quiet && !!g && ["film","play"].includes(state);
+  const master = enabled ? (mixer.ambience ?? 55) / 100 : 0;
+  const outside = g?.snow > 0 || state === "film" || (!g?.f && g?.x >= 1060);
+  for (const name of ["atelier","geam"]) {
+    const volume = name === (outside ? "geam" : "atelier") ? master : 0;
+    let layer = roomTracks.get(name);
+    if (!layer) {
+      if (!volume) continue;
+      if (!nativeMusic) {
+        loadLoop(name, true);
+        continue;
+      }
+      layer = {player:nativeTrack(name)};
+      layer.player.volume = 0;
+      roomTracks.set(name, layer);
+    }
+    if (layer.player) {
+      const el = layer.player;
+      if (!master) {
+        el.volume = 0;
+        if (!el.paused) el.pause();
+        continue;
+      }
+      const diff = volume - el.volume;
+      el.volume = Math.abs(diff) < .02 ? volume : el.volume + diff * .4;
+      if (!volume && el.volume === 0 && !el.paused) el.pause();
+      if (volume && el.paused && (!layer.retry || performance.now() >= layer.retry)) {
+        layer.retry = performance.now() + 5000;
+        el.play().then(() => { layer.retry = 0; }).catch(() => {});
+      }
+    } else if (layer.target !== volume) {
+      layer.target = volume;
+      rampMix(layer.gain.gain, volume, master ? .84 : .04);
     }
   }
-  if (!scoreTracks.size) nativeStart();
 }
 
 // Local file URLs cannot reliably fetch audio buffers. Also support browsers
-// without AudioContext using ordinary inline audio and the same three files.
+// without AudioContext using ordinary inline audio and the same local files.
 const playing = new Set();
 function nativeTrack(mood) {
   const item = new Audio(scoreURL(mood));

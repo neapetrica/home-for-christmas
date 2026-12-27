@@ -928,6 +928,10 @@ function dayMischief(k, n) {
   d.diversions++;
   d.cooldowns[k] = g.t + dayBalance.sceneDelay[k];
   d.effect = { k, x: g.x, f: g.f, t: g.t, ticket: n?.ticket ?? null };
+  if (typeof startVignette === "function") {
+    const witness = n || g.clients.find(a => !a.leaving && !!a.inside === (k !== 0));
+    startVignette(true, k, witness?.profile);
+  }
   const direct =
     m.f === g.f &&
     Math.abs(m.x - g.x) < dayBalance.vision[g.level] &&

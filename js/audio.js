@@ -68,7 +68,7 @@ function compose() {
   });
   return { rate, samples };
 }
-const mixer = { music: 48, effects: 65 };
+const mixer = { music: 48, effects: 65, ambience: 55 };
 try {
   const saved = JSON.parse(localStorage.getItem("hfc-mix-v1") || "{}");
   for (const key of Object.keys(mixer))
@@ -79,6 +79,7 @@ let musicBus, fxBus, theme;
 function setMix() {
   const quiet = muted || state === "paused" || document.hidden;
   if (nativeMusic) nativeMix(quiet);
+  if (typeof roomMix === "function") roomMix(quiet);
   if (!audio) return;
   if (!quiet && !nativeMusic && typeof loadScore === "function") loadScore();
   musicBus.gain.setTargetAtTime(
@@ -236,6 +237,7 @@ function murmur(kind) {
 function volumeControls() {
   for (const key of Object.keys(mixer)) {
     const el = $(key);
+    if (!el) continue;
     el.value = mixer[key];
     el.oninput = () => {
       mixer[key] = Number(el.value);
@@ -249,11 +251,33 @@ function volumeControls() {
     };
   }
 }
+// Synchronize a short object sound with the action in each insert. No speech.
+function comicAccent(day, k) {
+  if (muted || document.hidden || !mixer.effects || state !== "play") return;
+  const sound = day ? ["snow","door","phone","printer","switch","drop","paper"][k] :
+    ["keyboard","ratchet","stairs","rattle","ratchet","coin","wind","confetti",
+     "drop","paper","rattle","wind","confetti","door","hit"][k];
+  if (audio) {
+    texture(sound, audio.currentTime);
+    if (sound === "rattle" || sound === "ratchet")
+      for (let j = 1; j <= 3; j++) texture(sound, audio.currentTime + j * (.064 + .009 * j));
+  } else if (nativeMusic) {
+    const sample = {switch:"pick",keyboard:"step",drop:"door",ratchet:"stairs",
+      paper:"confetti",printer:"pick",rattle:"coin",wind:"snow"}[sound] || sound;
+    nativeEffect(sample, k % 5 - 4);
+  }
+}
 
 // Short filtered noise bursts add wood, cloth and powder textures.
 let rustle;
 function texture(key, time) {
   const params = {
+    switch: [2300, .066, .16],
+    rattle: [2800, .12, .09],
+    ratchet: [1120, .099, .12],
+    paper: [2700, .51, .115],
+    drop: [163, .32, .24],
+    phone: [1100, .15, .12],
     wind: [550, 0.73, 0.11],
     shop: [170, 0.7, 0.045],
     keyboard: [1700, 0.1, 0.16],
