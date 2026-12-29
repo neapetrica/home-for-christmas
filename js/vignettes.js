@@ -27,7 +27,7 @@ const asideClassic = [
 ];
 function startVignette(day, k, profile = -1) {
   if (!$("cutaway") || state !== "play") return;
-  vignette = {g, day, k, profile, t: 0, frame: -1, hit: false};
+  vignette = { g, day, k, profile, t: 0, frame: -1, hit: false };
   if (typeof cueMischief === "function") cueMischief();
   tickVignette(0);
 }
@@ -50,22 +50,38 @@ function tickVignette(dt) {
     vignette = null;
     return;
   }
-  const {day,k,profile,t} = scene;
-  host.hidden = !!(bookPage || choice.open);
+  const { day, k, profile, t } = scene;
+  const hide = !!(bookPage || choice.open);
+  if (host.hidden !== hide) host.hidden = hide;
+  if (!hide && $("speech")?.hidden === false) $("speech").hidden = true;
   if (host.hidden) return;
   const f = reduced ? 0 : Math.floor(t * 12);
   if (f !== scene.frame || scene.en !== en || scene.still !== reduced) {
-    if (scene.en !== en) {
-      host.className = day ? "shiftShot" + (g.f ? " upstairs" : "") : k === 14 ? "parkingShot" : "shopShot";
-      $("asideLine").textContent = (day ? asideDay : asideClassic)[k][en ? 1 : 0];
+    if (scene.en !== en || scene.floor !== g.f) {
+      scene.floor = g.f;
+      host.className = day
+        ? "shiftShot" + (g.f ? " upstairs" : "")
+        : k === 14
+          ? "parkingShot"
+          : "shopShot";
+      $("asideLine").textContent = (day ? asideDay : asideClassic)[k][
+        en ? 1 : 0
+      ];
     }
     scene.frame = f;
     scene.en = en;
     scene.still = reduced;
-    host.style.opacity = reduced ? 1 : Math.min(1, (2.4 - t) * 5);
-    drawPrankScene($("asideArt").getContext("2d"), day, k, reduced ? 1.53 : f / 12, profile);
+    const opacity = reduced ? 1 : Math.min(1, (2.4 - t) * 5);
+    if (scene.opacity !== opacity) host.style.opacity = scene.opacity = opacity;
+    drawPrankScene(
+      $("asideArt").getContext("2d"),
+      day,
+      k,
+      reduced ? 1.53 : f / 12,
+      profile,
+    );
   }
-  if (!scene.hit && t >= .8) {
+  if (!scene.hit && t >= 0.8) {
     scene.hit = true;
     if (typeof comicAccent === "function") comicAccent(day, k);
   }

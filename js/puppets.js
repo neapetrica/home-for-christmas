@@ -18,7 +18,7 @@ const faceRig = [
   // mouth x,y, angle, neck x,y, head silhouette below the chin
   [274, 138, .09, 229, 163, "M120 144 L195 157 Q234 180 319 177"],
   [278, 126, -.23, 228, 158, "M100 121 L153 130 Q240 185 322 178"],
-  [278, 144, .12, 233, 165, "M100 179 L189 181 L223 165 Q260 184 310 170"],
+  [278, 144, .12, 233, 165, "M100 179 L189 181 L223 165 Q260 184 336 170"],
   [277, 153, -.07, 226, 161, "M110 138 L181 153 Q250 193 320 179"],
   [289, 136, .38, 223, 161, "M113 144 L201 173 Q275 220 350 197"],
   [282, 136, .27, 247, 155, "M110 122 L201 145 Q270 182 335 157"],
@@ -258,18 +258,129 @@ function limb(q, a, b, width, color, shade) {
   q.stroke();
   q.restore();
 }
-const cloth = [
-  "#353149",
-  "#332e32",
-  "#594335",
-  "#302f44",
-  "#764733",
-  "#34455c",
-  "#634330",
-  "#60463b",
-];
-function leg(q, id, phase, far, drop, height) {
-  const [cx, hem, w, ankle, left, bw, , , , , stride] = rigs[id];
+// Cut small, reusable pieces from the original felt. The same ten sets cover
+// every walk phase, camera scale, direction, uniform colour and player hat.
+const walkPieces = new Map();
+function walkingParts(id, sheet) {
+  const key = sheet === art[1] ? id : id + 8;
+  if (walkPieces.has(key)) return walkPieces.get(key);
+  const [, hem, w, ankle, left, bw, sx, sy, sw] = rigs[id];
+  const ox = sheet === art[1] ? atlasX(id) : 0;
+  const oy = sheet === art[1] ? atlasY(id) : 0;
+  function cut(x, y, width, height, draw) {
+    const tile = document.createElement("canvas");
+    tile.width = width;
+    tile.height = height;
+    const q = tile.getContext("2d");
+    q.translate(-x, -y);
+    draw(q, () => q.drawImage(sheet, ox+x, oy+y, width, height, x, y, width, height));
+    return (dst, dx = x, dy = y, dw = width, dh = height) =>
+      dst.drawImage(tile, dx, dy, dw, dh);
+  }
+  // Elbow pivot, outer edge, fingertip and silhouette. Keep the sleeve,
+  // including the shopper's gift bag, separate from the trousers and coat.
+  const [ex, ey, back, end, outline] = [
+    [186,249,153,347,"M157 220 Q192 176 209 207 L201 249 L200 296 Q225 324 199 346 L153 346 Z"],
+    [138,253,93,344,"M93 204 Q151 136 179 190 L164 251 L164 292 Q182 344 138 340 L93 342 Z"],
+    [184,258,145,351,"M145 226 Q190 167 218 212 L204 279 L204 303 L202 351 L145 351 Z"],
+    [159,257,119,355,"M119 221 Q160 167 191 206 L183 263 L184 310 Q196 359 149 353 L119 352 Z"],
+    [158,251,111,337,"M111 199 Q166 133 199 188 L186 249 L185 292 Q193 341 149 333 L111 333 Z"],
+    [179,251,139,337,"M145 278 L168 204 Q190 169 212 198 L193 270 L198 298 Q194 339 172 335 L139 334 Z"],
+    [146,242,67,419,"M115 251 L145 176 Q172 138 204 183 L170 270 L201 292 L195 418 L67 418 L67 275 L104 268 Z"],
+    [193,249,163,334,"M170 263 L182 201 Q202 153 220 189 L216 267 L218 298 Q216 336 188 330 L163 330 Z"],
+  ][id];
+  const arm = new Path2D(outline);
+  const cuff = new Path2D([
+    "M156 231 L203 232 L199 295 Q216 313 207 327 L202 328 Q202 346 179 343 L156 343 Z",
+    "M97 230 H167 L163 291 Q175 320 163 324 Q161 338 145 338 H97 Z",
+    "M146 220 H210 L203 298 Q208 323 202 330 Q198 351 170 342 H146 Z",
+    "M124 230 H186 L182 310 Q189 334 178 339 Q180 351 157 351 H124 Z",
+    "M112 200 H192 L184 288 Q188 317 178 320 Q176 334 153 332 H112 Z",
+    "M156 226 H206 L193 269 L198 291 L191 299 Q196 338 162 331 L144 299 Z",
+    "M63 214 H210 L170 270 L195 289 L190 332 L191 399 Q186 410 157 410 L63 404 Z",
+    "M173 224 H221 L216 292 Q219 319 211 320 Q209 332 185 329 H163 Z",
+  ][id]);
+  const right = sx + sw;
+  // Use alpha masks here. GPU clipping of a curve outside a small canvas can
+  // otherwise leave narrow transparent bands across the cuff in Chromium.
+  function sleeve(q, draw, lower) {
+    q.fill(arm);
+    if (lower) {
+      q.globalCompositeOperation = "destination-in";
+      q.fill(cuff);
+    }
+    q.globalCompositeOperation = "source-in";
+    draw();
+  }
+  const upper = cut(back, sy-48, right-back, ey-sy+56, sleeve);
+  const lower = cut(back, ey-7, right-back, end-ey+7, (q,draw) => sleeve(q,draw,true));
+  const head = cut(88, 0, 262, 209, (q, draw) => {
+    q.fill(faceRig[id].head);
+    q.globalCompositeOperation = "source-in";
+    draw();
+  });
+  const coat = cut(70, 108, 284, 245, (q, draw) => {
+    q.translate(0,-7);
+    q.clip(faceRig[id].body, "evenodd");
+    q.translate(0,7);
+    q.beginPath();
+    q.rect(0, 0, 443, hem);
+    if (id !== 0 && id !== 7) q.rect([0,302,288,287,286,267,302][id], hem, 70, 350-hem);
+    q.clip();
+    const body = new Path2D();
+    body.rect(0, 0, 443, 442);
+    body.addPath(arm);
+    if (id === 0 || id === 7) body.rect(id === 0 ? 287 : 277, 218, 75, 135);
+    q.clip(body, "evenodd");
+    draw();
+  });
+  // A real swatch from the trouser leg carries its nap through the knee bend.
+  // Bake side shading and a stitched seam once instead of four gradients/frame.
+  const fabric = cut(0, 0, w, 90, q => {
+    q.beginPath();
+    q.roundRect(0, 0, w, 90, w / 2);
+    q.clip();
+    const sample = [228,184,221,202,203,204,217,212][id];
+    q.drawImage(sheet, ox+sample-14, oy+hem+4, 28, ankle-hem-6, 0, 0, w, 90);
+    const light = q.createLinearGradient(0,0,w,0);
+    light.addColorStop(0, "#0e0a13bb");
+    light.addColorStop(.63, "#ffc58614");
+    light.addColorStop(1, "#100d1955");
+    q.fillStyle = light;
+    q.fillRect(0,0,w,90);
+    q.fillStyle = "#ffca9533";
+    q.fillRect(w*.27, 8, 1.4, 74);
+  });
+  const boots = [false,true].map(far => cut(left, ankle-2, bw, 437-ankle, (q,draw) => {
+    q.beginPath();
+    q.roundRect(left, ankle-2, bw, 437-ankle, [3,18,12,8]);
+    q.clip();
+    draw();
+    if (far) {
+      q.globalCompositeOperation = "source-atop";
+      q.fillStyle = "#160f1940";
+      q.fillRect(left,ankle-2,bw,437-ankle);
+    }
+  }));
+  const farArm = id === 0 && cut(278,214,36,135,(q,draw) => {
+    q.fill(new Path2D("M279 214 H313 V340 H279 L280 318 L288 290 Z"));
+    q.globalCompositeOperation = "source-in";
+    draw();
+  });
+  const parts = {head, coat, upper, lower, ex, ey, fabric, boots, farArm};
+  walkPieces.set(key, parts);
+  return parts;
+}
+function trouser(q, fabric, a, b, w) {
+  const dx = b[0]-a[0], dy = b[1]-a[1];
+  q.save();
+  q.translate(a[0],a[1]);
+  q.rotate(-Math.atan2(dx,dy));
+  fabric(q,-w/2,-w/2,w,Math.hypot(dx,dy)+w);
+  q.restore();
+}
+function leg(q, id, phase, far, drop, height, parts) {
+  const [cx, hem, w, ankle, , bw, , , , , stride] = rigs[id];
   const [step, lift, pitch] = steps[phase];
   const dx = (step * stride * 430) / height / 4;
   const hip = [cx + (far ? 10 : -10), hem - 9 + drop];
@@ -283,9 +394,8 @@ function leg(q, id, phase, far, drop, height) {
     (foot[0] + hip[0]) / 2 + 5 + lift * 0.76 + drop * 0.82,
     (foot[1] + hip[1]) / 2,
   ];
-  const color = cloth[id];
-  limb(q, hip, knee, w, color, "#271e22");
-  limb(q, knee, foot, w * 0.93, color, "#30262a");
+  trouser(q,parts.fabric,hip,knee,w);
+  trouser(q,parts.fabric,knee,foot,w*.93);
   if (lift > 0) {
     q.save();
     q.translate(...knee);
@@ -297,26 +407,7 @@ function leg(q, id, phase, far, drop, height) {
   q.save();
   q.translate(foot[0], foot[1]);
   q.rotate(pitch);
-  const h = 434 - ankle;
-  q.beginPath();
-  q.roundRect(-bw * 0.37, -2, bw, h + 3, [3, 18, 12, 8]);
-  q.clip();
-  q.drawImage(
-    art[1],
-    atlasX(id) + left,
-    atlasY(id) + ankle - 2,
-    bw,
-    h + 3,
-    -bw * 0.37,
-    -2,
-    bw,
-    h + 3,
-  );
-  if (far) {
-    q.globalCompositeOperation = "source-atop";
-    q.fillStyle = "#160f1940";
-    q.fillRect(-bw * 0.37, 0, bw, h);
-  }
+  parts.boots[Number(far)](q,-bw*.37,-2);
   q.restore();
 }
 const atlasX = (id) => [0, 444, 887, 1331][id % 4];
@@ -708,99 +799,167 @@ function details(q, id, actor) {
   }
 }
 
+// The hat and glasses share the neck joint. Knit the chevrons and pom-pom
+// once per outfit rather than retracing individual stitches at every step.
+const winterWear = new Map();
+function playerAccessories(q, look) {
+  if (!look.hat && !look.glasses) return;
+  const key = (look.hat || 0) * 2 + Number(!!look.glasses);
+  if (!winterWear.has(key)) {
+    const tile = document.createElement("canvas");
+    tile.width = 204;
+    tile.height = 215;
+    const v = tile.getContext("2d");
+    v.translate(-112, 78);
+    costume(v, look, false);
+    if (look.glasses) {
+      oval(v, 249, 89, 4, 2, "#fffad8ca");
+      oval(v, 283, 88, 3, 2, "#fffad8ca");
+    }
+    if (look.hat) {
+      const santa = look.hat === 1;
+      v.translate(221,33);
+      v.rotate(-.29);
+      v.lineCap = "round";
+      v.lineWidth = 2.5;
+      v.strokeStyle = santa ? "#ffe8be8c" : "#c0dbec9c";
+      v.beginPath();
+      for (let x = -60; x <= 60; x += 10) {
+        v.moveTo(x-3,-20);
+        v.lineTo(x,-15);
+        v.lineTo(x+3,-20);
+        v.moveTo(x,-10);
+        v.lineTo(x,-9);
+      }
+      v.stroke();
+      v.translate(santa ? -52 : 0, -48);
+      for (let i=0; i<17; i++) {
+        v.rotate(2*Math.PI/17);
+        oval(v, 14+i%3, 0, 5, 4, i%2 ? "#e5c7a6" : "#fff3da");
+      }
+      oval(v,0,0,15,15,"#ffebc8");
+      oval(v,5,-4,9,8,"#fff8e6");
+    }
+    winterWear.set(key,tile);
+  }
+  q.drawImage(winterWear.get(key),112,-78);
+}
 function playerDetails(q, look, expression, angle = 0) {
   employeeVest(q, look, expression);
   q.save();
   if (angle) turnHead(q,0,angle);
   if (expression) q.translate(-26, 6);
-  costume(q, look, false);
+  playerAccessories(q, look);
   q.restore();
 }
-function walkPose(q, id, actor, height, look, paint) {
-  const phase = gait(id, actor);
-  const [cx, hem, w, , , , sx, sy, sw, end] = rigs[id];
-  const drop =
-    [1, 5, 7, 4, 0, -3, -4, -2][phase % 8] * [1, 1.3, 0.55, 0.8, 0.82, 1.2, 0.65, 1.45][id];
-  const swing = Math.cos((phase - 0.65) * Math.PI / 8);
-  leg(q, id, (phase + 8) % 16, true, drop, height);
-  leg(q, id, phase, false, drop, height);
-  q.save();
+// The planted leg takes the weight first. The shoulder follows a fraction
+// later, with another exposure of lag at the cuff. A loaded bag flexes less.
+const walkCycle = rigs.map((rig, id) => steps.map((_, phase) => {
+  const turn = phase * Math.PI / 8;
+  const swing = Math.cos(turn - .25);
+  const weight = [1,5,7,4,0,-3,-4,-2][phase % 8];
+  const bounce = [1,1.3,.55,.8,.82,1.2,.65,1.45][id];
+  const tilt = [.043,.009,.012,.021,.055,.039,.028,.052][id];
+  const lean = tilt + .017*swing + .002*weight;
+  return {
+    drop: weight * bounce,
+    lean,
+    nod: -.76*lean + .036*bounce*Math.sin(2*turn-.86),
+    swing,
+    shoulder: swing * [.38,.33,.2,.26,.26,.32,.115,.35][id],
+    elbow: id === 6 ? -.07*swing : -.115 + .12*Math.cos(turn-.8),
+  };
+}));
+// Cache only the clothed body on the shop canvas. Faces, glasses, hats,
+// badges and props retain their own live animation at full resolution.
+const garmentFrames = new Map();
+function poseCoat(q, id, phase) {
+  const [cx, hem] = rigs[id];
+  const {drop, lean} = walkCycle[id][phase];
   q.translate(cx, hem + drop);
-  q.rotate(
-    0.025 * swing - [0.042, 0.008, 0.02, 0.012, 0.06, 0.036, 0.078, 0.05][id],
-  );
+  q.rotate(lean);
   q.translate(-cx, -hem);
+}
+function movingBody(q,id,actor,phase,height,look,parts) {
+  const [,hem,,,,,sx,sy,sw] = rigs[id];
+  const {drop,swing,shoulder,elbow} = walkCycle[id][phase];
+  const reach = actor.dayProp ? .33 : 1;
+  leg(q, id, (phase + 8) % 16, true, drop, height, parts);
+  leg(q, id, phase, false, drop, height, parts);
+  q.save();
+  poseCoat(q,id,phase);
   if (id === 0 && !actor.dayProp) {
-    // Swing the far sleeve in opposition. Its shoulder stays under the vest.
     q.save();
     q.translate(266, 209);
-    q.rotate(-0.31 * swing);
-    q.drawImage(art[1], 277, 214, 36, 135, 11, 5, 36, 135);
+    q.rotate(-.31 * swing);
+    parts.farArm(q,12,5);
     q.restore();
   }
-  // Clip the torso at the jacket hem, with the distant hand still visible.
-  q.save();
-  q.beginPath();
-  q.rect(0, 0, 443, hem);
-  q.rect(cx + w * 0.85, hem, 130, Math.max(0, 345 - hem));
-  q.clip();
-  const arm = new Path2D();
-  if (id === 6) {
-    arm.moveTo(117, 258);
-    arm.lineTo(129, 185);
-    arm.quadraticCurveTo(155, 146, 197, 187);
-    arm.lineTo(175, 277);
-    arm.lineTo(199, 303);
-    arm.lineTo(195, 422);
-    arm.lineTo(67, 422);
-    arm.lineTo(67, 260);
-    arm.closePath();
-  } else {
-    const back = [151, 90, 141, 120, 110, 139, 110, 167][id];
-    arm.moveTo(back, sy + 22);
-    arm.quadraticCurveTo(sx, sy - sw * 1.28, sx + sw * 0.55, sy);
-    arm.lineTo(sx + sw * 0.37, end - 48);
-    arm.lineTo(sx + sw * 0.61, end + 2);
-    arm.lineTo(back, end + 2);
-    arm.closePath();
-  }
-
-  const body = new Path2D();
-  body.rect(0, 0, 443, 442);
-  body.addPath(arm);
-  q.clip(body, "evenodd");
-  paint();
-  if (look) playerDetails(q, look, false);
-  q.restore();
-  // Inner lining under the swinging arm.
-  q.save();
-  q.clip(arm);
-  q.fillStyle = [
+  // The lining, collar and joints stay behind their original fabric pieces.
+  const lining = [
     look?.hue === 310 ? "#18253b" : "#7b2624",
-    "#282226",
-    "#8a2924",
-    "#1f2538",
-    "#654332",
-    "#b47a2c",
-    "#802022",
-    "#242a41",
+    "#282226", "#8a2924", "#1f2538", "#654332",
+    actor.profile === 5 ? "#175740" : "#b47a2c", "#802022", "#242a41",
   ][id];
-  oval(
-    q,
-    sx + sw * 0.46,
-    (sy + hem) / 2,
-    sw * 0.58,
-    (hem - sy) * 0.55,
-    q.fillStyle,
-  );
-  q.restore();
+  const seam = id === 2 ? 300 : hem;
+  oval(q, sx+sw*.46, (sy+seam)/2, sw*.56, (seam-sy)*.5, lining);
+  if (id === 2) oval(q,211,319,17,29,"#352c3b");
+  const {nx,ny} = faceRig[id];
+  oval(q, nx, ny, 34, 17, "#713b2b");
+  parts.coat(q);
+  if (look) employeeVest(q, look, false);
   q.save();
   q.translate(sx, sy);
-  q.rotate(swing * [0.39, 0.37, 0.18, 0.27, 0.28, 0.32, 0.18, 0.38][id] * (actor.dayProp ? 0.36 : 1));
+  q.rotate(shoulder * reach);
   q.translate(-sx, -sy);
-  q.clip(arm);
-  paint(true);
+  parts.upper(q);
+  q.translate(parts.ex, parts.ey);
+  q.rotate(elbow * reach);
+  q.translate(-parts.ex, -parts.ey);
+  parts.lower(q);
   q.restore();
+  q.restore();
+}
+function walkPose(q,id,actor,height,look,sheet,face,t) {
+  const phase=gait(id,actor), parts=walkingParts(id,sheet);
+  if (q.canvas===c && !film && height<=160 && height>=120) {
+    // At most 64 × 200 × 240 × 4 bytes, shared across directions and NPCs.
+    const key=[id, actor.profile===5, phase, height, !!actor.dayProp, look?.hue].join("/");
+    let tile=garmentFrames.get(key);
+    const x=rigs[id][0]-150;
+    if (tile) garmentFrames.delete(key);
+    else {
+      if (garmentFrames.size===64) {
+        const first=garmentFrames.keys().next().value;
+        tile=garmentFrames.get(first);
+        garmentFrames.delete(first);
+        const v=tile.getContext("2d");
+        v.resetTransform();
+        v.clearRect(0,0,tile.width,tile.height);
+      } else {
+        tile=document.createElement("canvas");
+        tile.width=200;
+        tile.height=240;
+      }
+      const v=tile.getContext("2d");
+      v.setTransform(2/3,0,0,2/3,-x*2/3,-60);
+      movingBody(v,id,actor,phase,height,look,parts);
+    }
+    garmentFrames.set(key,tile);
+    q.drawImage(tile,x,90,300,360);
+  } else movingBody(q,id,actor,phase,height,look,parts);
+  q.save();
+  poseCoat(q,id,phase);
+  const {nod}=walkCycle[id][phase];
+  q.save();
+  turnHead(q, id, nod);
+  parts.head(q);
+  beadEyes(q,id,actor,face,t);
+  puppetMouth(q,id,face,talkingNow(actor,t),t);
+  winterExtras(q, actor, false);
+  if (look) playerAccessories(q, look);
+  q.restore();
+  details(q, id, actor);
   if (id === 7) counterGesture(q, id, actor);
   q.restore();
 }
@@ -856,6 +1015,13 @@ function reactionPose(q, id, actor, face) {
   q.scale(1, 1 + [0.009, 0.008, 0.013, 0.01, 0.014, 0.012, 0.027, 0.015][id] * beat * envelope);
   q.translate(-rigs[id][0], -434);
 }
+const raisedArmMask = new Path2D("M0 0 H443 V442 H0 Z M1 234 H130 L166 286 L184 338 H1 Z");
+const liftedHandMasks = [279, 269, 273].map(x => {
+  const mask = new Path2D();
+  mask.rect(0,0,443,442);
+  mask.rect(x,246,150,101);
+  return mask;
+});
 function puppet(q, id, x, y, height, dir = 1, actor = null, look = null) {
   if (!ready(art[1])) return;
   const emote = actor && !actor.moving && (actor.reactionPhase != null ||
@@ -866,21 +1032,17 @@ function puppet(q, id, x, y, height, dir = 1, actor = null, look = null) {
   const angle = emotion ? 0 : nodAngle(id,actor,face,t);
   const sheet = shopperCell(id,actor?.profile,emotion);
   const sx = sheet.width === 443 ? 0 : atlasX(id), sy = sheet.width === 443 ? 0 : atlasY(id);
-  const paint = (armOnly = false) => {
-    if (armOnly) {
-      q.drawImage(sheet,sx,sy,443,442,0,0,443,442);
-      return;
-    }
+  const paint = () => {
     // Hide the baked resting hand when the far arm is articulated.
     const lifted =
       !emotion &&
       actor &&
-      (!actor.moving || id === 7 || actor.dayProp || (id === 0 && !reduced)) &&
+      (!actor.moving || id === 7 || actor.dayProp) &&
       !actor.observing &&
       (id === 7 ||
         id === 2 ||
         (id === 0 &&
-          (actor.dayProp || actor.serving || actor.displayTime != null || (actor.moving && !reduced))));
+          (actor.dayProp || actor.serving || actor.displayTime != null)));
     const raised =
       id === 1 &&
       !emotion &&
@@ -888,23 +1050,11 @@ function puppet(q, id, x, y, height, dir = 1, actor = null, look = null) {
       ["notice", "busy", "warning"].includes(actor?.mode);
     if (raised) {
       q.save();
-      const silhouette = new Path2D();
-      silhouette.rect(0, 0, 443, 442);
-      silhouette.moveTo(1, 234);
-      silhouette.lineTo(130, 234);
-      silhouette.lineTo(166, 286);
-      silhouette.lineTo(184, 338);
-      silhouette.lineTo(1, 338);
-      silhouette.closePath();
-      q.clip(silhouette, "evenodd");
+      q.clip(raisedArmMask, "evenodd");
     }
     if (lifted) {
       q.save();
-      const mask = new Path2D();
-      mask.rect(0, 0, 443, 442);
-      if (id === 0 && actor.moving && !reduced) mask.rect(278, 214, 38, 135);
-      else mask.rect(id === 0 ? 279 : id === 7 ? 273 : 269, 246, 150, 101);
-      q.clip(mask, "evenodd");
+      q.clip(liftedHandMasks[id === 0 ? 0 : id === 7 ? 2 : 1], "evenodd");
     }
     if (angle) {
       const {nx,ny,body} = faceRig[id];
@@ -945,7 +1095,7 @@ function puppet(q, id, x, y, height, dir = 1, actor = null, look = null) {
     paint();
     if (look) playerDetails(q, look, true);
   } else if (actor?.moving && !reduced)
-    walkPose(q, id, actor, height, look, paint);
+    walkPose(q, id, actor, height, look, sheet, face, t);
   else {
     if (actor && !reduced && !film) {
       // Stop-motion hold poses pivot at the boots, keeping the contact point fixed.

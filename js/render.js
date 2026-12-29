@@ -148,6 +148,7 @@ function fir(q) {
   q.fill();
 }
 function galleryTree(t) {
+  if (!onStage(749, 38, 150, 188)) return;
   scenicPart("fir", 749, 38, 150, 188, fir);
   for (let i = 0; i < 5; i++) {
     const x = 824 + ((((i * 37) % 57) - 28) * i) / 4,
@@ -358,15 +359,17 @@ function storeDetails() {
 // Scenery in stage coordinates. Paint the individual sprigs, bulbs and
 // woodwork once. The drawing loop only changes their light and occlusion.
 const sceneryCache = new Map();
+function onStage(x, y, w, h) {
+  return (
+    film ||
+    (x + w >= camera.x &&
+      x <= camera.x + camera.w &&
+      y + h >= camera.y &&
+      y <= camera.y + camera.h)
+  );
+}
 function scenicPart(key, x, y, w, h, paint) {
-  if (
-    !film &&
-    (x + w < camera.x ||
-      x > camera.x + camera.w ||
-      y + h < camera.y ||
-      y > camera.y + camera.h)
-  )
-    return;
+  if (!onStage(x, y, w, h)) return;
   let tile = sceneryCache.get(key);
   if (!tile) {
     tile = document.createElement("canvas");
@@ -482,7 +485,7 @@ function door(q) {
   oval(q, 84, 74, 4, 3, "#ffe096");
 }
 function cashierLayer(actor) {
-  if (!film && g && state !== "end" && !inCamera(870, 0)) return;
+  if (!onStage(765, 270, 250, 147)) return;
   const x = actor?.x ?? 869;
   ctx.save();
   ctx.beginPath();
@@ -559,6 +562,7 @@ function fairyLights(t) {
     [503, 282],
     [1112, 289],
   ]) {
+    if (!onStage(x - 79, y - 79, 158, 158)) continue;
     glow(
       ctx,
       x,
@@ -569,13 +573,18 @@ function fairyLights(t) {
     glow(ctx, x, y, 18, "#ffe3a2aa");
   }
   // Lights on the tree and frost on the street lamp.
-  for (let i = 0; i < 21; i++) {
-    const y = 275 + i * 6,
-      x = 570 + Math.sin(i * 2.7) * (6 + i * 1.55);
-    const a = 0.5 + 0.48 * Math.cos(t * 2 + i * 11);
-    ctx.globalAlpha = a;
-    glow(ctx, x, y, 9, "#ffb334");
-    oval(ctx, x, y, 1.6, 1.6, "#fff9ce");
+  if (!onStage(518, 264, 104, 144)) return;
+  // Four alternating circuits of bulbs. Their warm halos are invariant.
+  for (let circuit = 0; circuit < 4; circuit++) {
+    ctx.globalAlpha = 0.5 + 0.48 * Math.cos(t * 2 + circuit * 11);
+    scenicPart("bulbs" + circuit, 518, 264, 104, 144, (q) => {
+      for (let i = circuit; i < 21; i += 4) {
+        const y = 11 + i * 6,
+          x = 52 + Math.sin(i * 2.7) * (6 + i * 1.55);
+        glow(q, x, y, 9, "#ffb334");
+        oval(q, x, y, 1.6, 1.6, "#fff9ce");
+      }
+    });
   }
   ctx.globalAlpha = 1;
 }
@@ -821,12 +830,12 @@ function glassLeaf() {
     oval(q, 8 + 3.5 * j, 166, 3, 1 + (j % 4), "#d4dfec91");
 }
 // A foreground payment gesture follows the 2.25 second checkout beat.
-function payCard(n, t) {
+function payCard(n, t, center = n.x) {
   if (n.mode !== "pay" || n.moving) return;
   const u = reduced
     ? 1
     : clamp(Math.min((2.25 - n.until + t) * 2.5, (n.until - t) * 2.5), 0, 1);
-  const x = n.x + 23 + u * 23,
+  const x = center + 23 + u * 23,
     y = 401 - 29 * u;
   const cloth = ["#594031", "#c88e39", "#862c29", "#28354a"][n.type - 4];
   limb(ctx, [n.x + 7, 389], [n.x + 18, 404], 11, cloth, "#291c21");
@@ -883,46 +892,244 @@ function setLayer(t) {
     if (!isDay()) badge("WC", 1145, 110);
   }
 }
-function inCamera(x, f) {
-  return (
-    (!zoomed || f === g.f || climbing(g)) &&
-    x > camera.x - 90 &&
-    x < camera.x + camera.w + 90
-  );
+// A separate projection for each canvas. Never feed display positions back
+// into the shop clock, patrol distances, targeting, RNG or saved actors.
+const castViews = new WeakMap();
+function stageCast() {
+  const player = stagePose(g),
+    boss = stagePose(g.manager);
+  const points = new Map([["player", player]]);
+  const clients = g.clients.map((actor, i) => ({
+    actor,
+    id: "customer:" + (actor.ticket ?? i),
+    x: actor.x,
+    y: 455,
+  }));
+  const cashier = { x: g.cashier.x, y: 417, actor: g.cashier };
+  const worker = isDay()
+    ? { x: g.day.worker.x, y: 450, actor: g.day.worker }
+    : null;
+  const guard =
+    !worker && g.level === 2 ? { x: g.guard.x, y: 445, actor: g.guard } : null;
+  const focus = worker && (g.day.focus || g.day.job?.target || g.day.route?.id);
+  const cast = {
+    owner: g,
+    points,
+    player,
+    boss,
+    cashier,
+    clients,
+    worker,
+    guard,
+  };
+  const slots = [
+    { id: "cashier", pose: cashier },
+    { id: "manager", pose: boss },
+  ];
+  if (worker) slots.push({ id: "worker", pose: worker });
+  if (guard) slots.push({ id: "guard", pose: guard });
+  for (const pose of clients) slots.push({ id: pose.id, pose });
+  // Give the person we're talking to the nearest free place by the player.
+  // The cashier stays behind her counter even when the player stands at it.
+  const rank = ({ id, pose }) =>
+    id === "cashier"
+      ? 0
+      : id === focus
+        ? 1
+        : id === "manager"
+          ? 2
+          : pose.actor.mode === "pay"
+            ? 3
+            : pose.actor.asking
+              ? 4
+              : 5;
+  slots.sort((a, b) => rank(a) - rank(b));
+  const lane = [];
+  for (const { id, pose } of slots) {
+    points.set(id, pose);
+    if (pose.y < 315) continue;
+    lane.push(pose);
+  }
+  // At high occupancy, keep enough space for every subsequent puppet.
+  // An interval can host floor(length / gap) - 1 people between anchors.
+  // Snapping to an interval boundary is only necessary for a packed store.
+  const gap = lane.length >= 15 ? 70 : lane.length >= 12 ? 74 : 80;
+  const taken = [35 - gap, ...(player.y >= 315 ? [player.x] : []), 1215 + gap];
+  const capacity = (width) => Math.max(0, Math.floor((width + 1e-6) / gap) - 1);
+  for (let i = 0; i < lane.length; i++) {
+    const pose = lane[i],
+      till = pose === cashier;
+    let room = 0;
+    for (let j = 1; j < taken.length; j++)
+      room += capacity(taken[j] - taken[j - 1]);
+    let distance = Infinity,
+      index = 0,
+      best = pose.x;
+    for (let j = 1; j < taken.length; j++) {
+      const a = taken[j - 1],
+        b = taken[j];
+      const lo = Math.max(a + gap, till ? 805 : 35),
+        hi = Math.min(b - gap, till ? 968 : 1215);
+      if (hi < lo - 1e-6) continue;
+      let x = clamp(pose.x, lo, hi);
+      const lost = capacity(b - a) - capacity(x - a) - capacity(b - x);
+      if (room - lost < lane.length - i - 1) {
+        const left = a + gap * Math.floor((x - a + 1e-6) / gap);
+        const right = b - gap * Math.floor((b - x + 1e-6) / gap);
+        x = left < lo || (right <= hi && right - x < x - left) ? right : left;
+        if (x < lo - 1e-6 || x > hi + 1e-6) continue;
+      }
+      const d = Math.abs(x - pose.x);
+      if (d < distance || (d === distance && pose.actor.d === -1)) {
+        best = x;
+        distance = d;
+        index = j;
+      }
+    }
+    pose.x = best;
+    taken.splice(index, 0, best);
+  }
+  if (
+    player.y < 315 &&
+    Math.abs(boss.y - player.y) < 122 &&
+    Math.abs(boss.x - player.x) < 80
+  )
+    boss.x =
+      player.x +
+      ((boss.x < player.x && player.x >= 115) || player.x > 1135 ? -80 : 80);
+  castViews.set(ctx.canvas, cast);
+  return cast;
+}
+function puppetVisible(p) {
+  return onStage(p.x - 70, p.y - 178, 140, 188);
+}
+function castX(id, fallback, canvas = ctx.canvas) {
+  const cast = castViews.get(canvas);
+  return cast?.owner === g ? (cast.points.get(id)?.x ?? fallback) : fallback;
+}
+function drawShoppers(cast, t) {
+  for (const pos of cast.clients) {
+    if (!puppetVisible(pos)) continue;
+    const n = pos.actor;
+    puppet(ctx, n.type, pos.x, pos.y, n.type === 5 ? 128 : 138, n.d, n);
+    payCard(n, t, pos.x);
+  }
+}
+
+// One readable line at a time. HTML wraps with the selected language and
+// text size. Only a speaker change writes to the live region.
+let speechOwner,
+  speechUntil = 0,
+  speechId,
+  speechLine;
+function castSpeech(cast, alert) {
+  const el = $("speech");
+  if (!el) return false;
+  const day = !!cast.worker;
+  if (speechOwner !== g) {
+    speechOwner = g;
+    speechId = null;
+  }
+  const visible = (p) =>
+    p &&
+    Math.abs(p.y - cast.player.y) < 125 &&
+    p.x >= camera.x &&
+    p.x <= camera.x + camera.w;
+  const blocked =
+    state !== "play" ||
+    choice.open ||
+    bookPage ||
+    climbing(g) ||
+    !$("cutaway").hidden ||
+    (day && !$("dayToast").hidden);
+  const urgent = alert && visible(cast.boss) && !climbing(g.manager);
+  let id, line;
+  if (urgent) {
+    id = "manager";
+    line = alert;
+  } else {
+    let best = -Infinity;
+    for (const [key, p] of cast.points) {
+      if (key === "player" || !visible(p)) continue;
+      const n = p.actor;
+      if (!Array.isArray(n.line) || !(n.talk > g.t || (!day && reacting(n))))
+        continue;
+      const rank =
+        (key === g.day?.focus ? 800 : 0) +
+        (key === speechId && speechUntil > g.t ? 500 : 0) +
+        (n.asking ? 130 : 0) -
+        Math.abs(p.x - cast.player.x);
+      if (rank > best) {
+        best = rank;
+        id = key;
+        line = n.line;
+      }
+    }
+  }
+  if (id && (id !== speechId || speechLine !== line)) {
+    speechUntil = g.t + 1.9;
+    speechId = id;
+    speechLine = line;
+  }
+  // A cutaway or a notification may have covered the whole utterance.
+  if (blocked && id) speechUntil = g.t + 1.9;
+  if (
+    !id &&
+    speechUntil > g.t &&
+    visible(cast.points.get(speechId)) &&
+    speechLine &&
+    cast.points.get(speechId).actor.line === speechLine
+  ) {
+    id = speechId;
+    line = speechLine;
+  }
+  if (blocked || !id) {
+    if (!el.hidden) el.hidden = true;
+    return false;
+  }
+  const label =
+    id === "manager"
+      ? tr("Șeful", "Boss")
+      : id === "worker"
+        ? tr("Colegul", "Clerk")
+        : id === "cashier"
+          ? tr("Casierița", "Cashier")
+          : tr("Client", "Shopper") +
+            (day ? " " + cast.points.get(id).actor.ticket : "");
+  const text = tr(...line);
+  if (el.firstElementChild.textContent !== label)
+    el.firstElementChild.textContent = label;
+  if (el.lastElementChild.textContent !== text)
+    el.lastElementChild.textContent = text;
+  el.classList.toggle("bossLine", id === "manager");
+  el.classList.toggle("upstairs", day && !!g.f);
+  if (el.hidden) el.hidden = false;
+  const p = cast.points.get(id);
+  oval(ctx, p.x, p.y + 1, 17, 3, "#ffca67");
+  return true;
 }
 function actors(t) {
   if (!g || state === "end") {
     displayCast(reduced ? 0 : t);
     return;
   }
-  const m = g.manager;
+  const m = g.manager,
+    cast = stageCast();
+  const { boss, player, guard } = cast;
   if (!g.distraction && !climbing(m)) {
     ctx.fillStyle = "#ffc56142";
     ctx.beginPath();
-    ctx.moveTo(m.x, floor(m.f) - 101);
-    ctx.lineTo(m.x + m.d * 190, floor(m.f) - 127);
-    ctx.lineTo(m.x + m.d * 190, floor(m.f));
+    ctx.moveTo(boss.x, boss.y - 101);
+    ctx.lineTo(m.x + m.d * 190, boss.y - 127);
+    ctx.lineTo(m.x + m.d * 190, boss.y);
     ctx.fill();
   }
-  const boss = stagePose(m),
-    player = stagePose(g);
-  if (inCamera(m.x, m.f) || climbing(m))
+  if (puppetVisible(boss))
     puppet(ctx, 1, boss.x, boss.y, 154, boss.dir, boss.actor);
-  const alert = managerLines[m.mode];
-  if (alert && !climbing(m))
-    badge(
-      tr(...alert),
-      m.x,
-      floor(m.f) - 175,
-      m.mode === "warning" ? "#9b2519" : "#493320",
-    );
-  cashierLayer(g.cashier);
-  if (g.level === 2 && inCamera(g.guard.x, 0))
-    puppet(ctx, 3, g.guard.x, 445, 134, g.guard.d, g.guard);
-  for (const n of g.clients)
-    if (inCamera(n.x, 0))
-      puppet(ctx, n.type, n.x, 455, n.type === 5 ? 128 : 138, n.d, n);
-  if (inCamera(802, 0)) for (const n of g.clients) payCard(n, t);
+  cashierLayer({ ...g.cashier, x: cast.cashier.x });
+  if (guard && puppetVisible(guard))
+    puppet(ctx, 3, guard.x, guard.y, 134, g.guard.d, g.guard);
+  drawShoppers(cast, t);
   const guest =
     !g.f &&
     !g.hidden &&
@@ -936,7 +1143,9 @@ function actors(t) {
         Math.abs(n.x - g.x) > 47,
     );
   if (guest) {
-    player.dir = Math.sign(guest.x - g.x);
+    player.dir = Math.sign(
+      cast.clients.find((p) => p.actor === guest).x - player.x,
+    );
     player.actor = {
       ...player.actor,
       serving: true,
@@ -944,31 +1153,11 @@ function actors(t) {
     };
   }
   puppet(ctx, 0, player.x, player.y, 159, player.dir, player.actor, g);
+  const speaking = castSpeech(cast, managerLines[m.mode]);
   if (climbing(g)) return;
   oval(ctx, g.x, floor(g.f), 25, 3, "#89ffca");
-  const speakers = g.clients.filter(
-    (n) =>
-      n.line &&
-      (!zoomed || (!g.f && n.x >= camera.x && n.x <= camera.x + camera.w)),
-  );
-  const talking =
-    speakers.find((n) => reacting(n)) || speakers.find((n) => n.talk > t);
-  if (talking && !(alert && !m.f && Math.abs(talking.x - m.x) < 175))
-    badge(
-      tr(...talking.line),
-      talking.x,
-      !g.f && Math.abs(talking.x - g.x) < 200 ? 256 : 289,
-      "#fff2dc",
-      "#2b1f1b",
-    );
-  badge(
-    g.name,
-    g.x,
-    floor(g.f) -
-      (alert && g.f === m.f && Math.abs(g.x - m.x) < 195 ? 204 : 179),
-    "#184637",
-    "#fffbe7",
-  );
+  if (!speaking && $("cutaway").hidden && !g.fx.some((a) => g.t - a.t < 1.6))
+    badge(g.name, g.x, floor(g.f) - 179, "#184637", "#fffbe7");
 }
 function foreground(t) {
   if (reduced) t = 0;
@@ -976,20 +1165,34 @@ function foreground(t) {
   // Front edge of the wooden gallery
   ctx.fillStyle = "#30161399";
   ctx.fillRect(0, 227, 1250, 5);
-  for (let x = 14; x < 1250; x += 27)
-    oval(
-      ctx,
-      x,
-      231,
-      2.4,
-      2.4,
-      Math.sin(t * 2 + x) > 0 ? "#ffe9a4" : "#c78342",
-    );
+  if (onStage(0, 227, 1250, 9))
+    for (
+      let x = 14 + 27 * Math.max(0, Math.floor((camera.x - 14) / 27));
+      x < Math.min(1250, camera.x + camera.w + 3);
+      x += 27
+    )
+      oval(
+        ctx,
+        x,
+        231,
+        2.4,
+        2.4,
+        Math.sin(t * 2 + x) > 0 ? "#ffe9a4" : "#c78342",
+      );
   if (!g || state === "end" || isDay()) return;
+  if (typeof drawWinterSet === "function") drawWinterSet(ctx, t, true);
   if (climbing(g)) return;
-  if (zoomed && g.f === g.manager.f && !g.distraction && !climbing(g.manager)) {
-    const left = g.manager.x < camera.x,
-      right = g.manager.x > camera.x + camera.w;
+  if (
+    $("speech")?.hidden !== false &&
+    $("cutaway").hidden &&
+    zoomed &&
+    g.f === g.manager.f &&
+    !g.distraction &&
+    !climbing(g.manager)
+  ) {
+    const x = castX("manager", g.manager.x);
+    const left = x < camera.x,
+      right = x > camera.x + camera.w;
     if (left || right) {
       const label = tr("Șef", "Boss");
       badge(
@@ -1013,7 +1216,7 @@ function foreground(t) {
     const age = g.t - a.t;
     ctx.save();
     ctx.globalAlpha = clamp(1 - age / 3, 0, 1);
-    if (age < 1.6)
+    if (age < 1.6 && $("cutaway").hidden && $("speech")?.hidden !== false)
       badge(
         "✦ " + tr(pranks[a.k][2], pranks[a.k][3]),
         clamp(
@@ -1170,6 +1373,8 @@ function sizeScene(close = false) {
 }
 function draw(animatedMenu = false) {
   targets.length = 0;
+  if ((film || state!=="play" || !g || g.snow) && $("speech")?.hidden===false)
+    $("speech").hidden=true;
   if (film?.day) return drawDayFilm();
   if (isDay()) return drawDayView();
   const active = g && state !== "end";
@@ -1201,6 +1406,7 @@ function draw(animatedMenu = false) {
   const t = active ? Math.floor(g.t * 12) / 12 : windowBeat;
   if (active && g.snow) return drawSnow();
   setLayer(t);
+  if (active && typeof drawWinterSet === "function") drawWinterSet(ctx,t,false);
   actors(t);
   atmosphere(t);
   lightFrame();

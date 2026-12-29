@@ -534,7 +534,7 @@ const dayArt = (() => {
   }
   // The parcel hangs from the hand, following the same stepped stride and stair pose.
   function parcel(a, person, progress = 1) {
-    const pose = person ? stagePose(a) : { x: a.x, y: 450, dir: a.d };
+    const pose = person ? stagePose(a) : { x: castX("worker",a.x), y: 450, dir: a.d };
     if (!visible(pose.x - 72, pose.y - 112, 145, 112)) return;
     const stride =
       reduced || !a.moving ? 0 : Math.floor(((a.distance || 0) * 8) / 84) % 8;
@@ -737,7 +737,7 @@ const dayArt = (() => {
         const n = g.clients.find((a) => a.ticket === fx.ticket);
         if (n)
           for (const d of [-1, 1]) {
-            const x = n.x + d * (34 + u * 9),
+            const x = castX("customer:"+n.ticket,n.x) + d * (34 + u * 9),
               y = 345 - u * 14;
             seam(
               ctx,
