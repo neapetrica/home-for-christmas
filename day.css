@@ -1,4 +1,56 @@
 /* Full bleed exploration. Keep the header and the archive controls on the menu. */
+#speech {
+  position: absolute;
+  z-index: 2;
+  top: 5px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(94%, 38em);
+  padding: 5px 11px;
+  border: 1px solid #975a31;
+  border-radius: 14px;
+  box-shadow: 0 2px 6px #29120f77;
+  font: 650 clamp(13px, 1.24vw, 16px)/1.24 system-ui;
+  text-align: center;
+  color: #311d15;
+  background: #fff3da;
+  pointer-events: none;
+}
+#speech b {color:#11605a;margin-right:5px}
+#speech.bossLine b {color:#9e231d}
+.contrast #speech {border-color:white;background:black;color:white}
+.contrast #speech b {color:#ffe49e}
+.inShift #speech {
+  top:calc(max(8px,env(safe-area-inset-top)) + 58px);
+  max-width:min(91%, 32em);
+  padding:8px 13px;
+  font-size:clamp(14px, 1.4vw, 17px);
+}
+.inShift #speech.upstairs {
+  top:auto;
+  bottom:calc(max(10px,env(safe-area-inset-bottom)) + 66px);
+}
+#stage:has(#cutaway:not([hidden])) #speech,
+#stage:has(#paused:not([hidden])) #speech,
+#stage:has(#overlay:not(.hidden)) #speech,
+body:has(dialog[open]) #speech {visibility:hidden}
+/* Keep the controls in place, and the canvas' touch transform and aspect
+   ratio intact. Show both shots side by side for the duration of a gag. */
+#stage:has(#cutaway.shopShot:not([hidden])) {
+  background:radial-gradient(ellipse at 68% 50%, #544033, #171b20 77%);
+}
+#stage:has(#cutaway.shopShot:not([hidden])) #cv {
+  transform:scale(.54);
+  transform-origin:left center;
+}
+#stage #cutaway.shopShot {
+  width:44%;
+  top:50%;
+  transform:translateY(-50%);
+  right:1%;
+  max-width:440px;
+}
 #cutaway {
   position: absolute;
   margin: 0;
@@ -26,6 +78,10 @@
   top: calc(max(8px,env(safe-area-inset-top)) + 58px);
   width: min(425px,42%,60dvh);
 }
+#cutaway.shiftShot.upstairs {
+  top:auto;
+  bottom:calc(max(10px,env(safe-area-inset-bottom)) + 66px);
+}
 #cutaway.parkingShot {width: min(30%, 325px); top:auto; bottom:6px}
 #stage:has(#cutaway:not([hidden])) #dayToast {visibility:hidden}
 body.contrast #cutaway {border-color:white; color:white}
@@ -37,15 +93,15 @@ body.contrast #asideLine {background:black}
     right:auto;
     transform: translateX(-50%);
   }
-  #cutaway.shopShot {width:min(54%,320px); top:5px}
-  #cutaway.shiftShot.upstairs {
-    top:auto;
-    bottom:calc(max(8px,env(safe-area-inset-bottom)) + 66px);
-  }
+
 }
 @media (max-height:470px) and (orientation:landscape) {
-  #cutaway.shiftShot {top:max(8px,env(safe-area-inset-top)); width:min(39%,70dvh)}
-  #cutaway.shopShot {top:4px; width:min(34%,61dvh)}
+  #cutaway.shiftShot {top:max(8px,env(safe-area-inset-top)); width:min(39%,60dvh)}
+  #cutaway.shiftShot.upstairs {
+    top:auto;
+    bottom:calc(max(10px,env(safe-area-inset-bottom)) + 62px);
+  }
+  .inShift #speech {font-size:13px; padding:5px 10px}
 }
 @media (max-width:600px) {
   #cutaway.parkingShot {width:29%; right:3px; bottom:3px; border-radius:8px}
