@@ -8,43 +8,11 @@ const shiftEndings = [
   ["Fără urme", "The Perfect Crime"],
   ["Acasă de Crăciun", "Home for Christmas"],
 ];
-const dayPrologue = [
-  [
-    "brief",
-    "24 decembrie · 09:00",
-    "December 24 · 09:00",
-    "„Azi lucrăm până la 18:00. Dar am o propunere.”",
-    "“We’re open until 18:00. But I have a proposal.”",
-  ],
-  [
-    "review",
-    "Șeful",
-    "Manager",
-    "„La 12:55 vreau toate cele patru sarcini gata, magazinul gol și fără probleme mari.”",
-    "“At 12:55 I want all four jobs done, an empty store and no serious trouble.”",
-  ],
-  [
-    "brief",
-    "Șeful",
-    "Manager",
-    "„Atunci plecăm la 13:00. Poate primiți și o primă de Crăciun!”",
-    "“Then we leave at 13:00. There might even be a Christmas bonus!”",
-  ],
-  [
-    "stock",
-    "Prima oprire",
-    "First stop",
-    "Atinge depozitul pe hartă. Mergi automat la cutii.",
-    "Tap the warehouse on the map. You’ll walk to the boxes automatically.",
-  ],
-  [
-    "think",
-    "La depozit",
-    "At the warehouse",
-    "Alege o idee de pe roată. Citește gândul și confirmă doar ce vrei să faci.",
-    "Choose an idea on the wheel. Read the thought, then confirm only what you want to do.",
-  ],
-];
+const dayPrologue = [[
+  "brief", "12:00  ·  Ședință de urgență", "12:00  ·  Emergency meeting",
+  "„Dacă la 13:00 nu mai avem clienți în magazin, plecăm cu toții acasă!”",
+  "“If the store is empty at 13:00, we all get to go home!”"
+]];
 const dayEpilogues = [
   [
     [
@@ -138,7 +106,7 @@ try {
   const data = JSON.parse(localStorage.getItem(dayBookKey) || "{}");
   for (const [key, value] of Object.entries(data.best || {})) {
     if (
-      /^[012]-\d{1,3}$/.test(key) &&
+      /^(?:hour-)?[012]-\d{1,3}$/.test(key) &&
       Number.isSafeInteger(value) &&
       value >= 0
     )
@@ -163,25 +131,44 @@ function writeDayBook() {
   }
 }
 function startDayIntro() {
-  const shots = dayBook.intro
-    ? [
-        [
-          "brief",
-          "24 decembrie · 09:00",
-          "December 24 · 09:00",
-          "„Controlul e la 12:55. Dacă totul e în ordine, plecăm la 13:00!”",
-          "“Inspection at 12:55. If all’s well, we leave at 13:00!”",
-        ],
-      ]
-    : dayPrologue;
-  beginDayFilm(shots, false);
+  beginDayFilm(dayPrologue, false);
+}
+function meetingUI() {
+  const box=$("briefing");
+  if (!box) return;
+  const meeting=!!(film?.day && !film.outro);
+  $("stage").classList.toggle("meeting",meeting);
+  box.hidden=!meeting;
+  if (!meeting) return;
+  const [,a,b,ro,eng]=dayPrologue[0];
+  setText($("meetingTitle"),tr(a,b));
+  setText($("promise"),tr(ro,eng));
+  dayText("handover","Ai până la 12:55. Apoi casierița termină plățile. Cu ce începi?",
+    "You have until 12:55. Then the cashier finishes checkout. Where will you start?");
+  setText($("meetClient").lastElementChild,tr("Ajut clientul","Help a shopper"));
+  setText($("meetBox").lastElementChild,tr("Iau o cutie","Pick up a box"));
+  dayText("skip","Aleg pe loc","Free start");
+  $("caption").hidden=true;
+}
+function beginRoute(id) {
+  if (!film?.day || film.outro || state!=="film") return;
+  skipDayFilm();
+  if (state==="play" && dayTarget(id)) {
+    gotoDay(id);
+    dayHUD();
+    saveDay();
+  }
+}
+if ($("meetClient")) {
+  $("meetClient").onclick=()=>beginRoute("customer:"+g.clients[0]?.ticket);
+  $("meetBox").onclick=()=>beginRoute("warehouse");
 }
 function endDay() {
   if (!g.day.result || state !== "play") return;
   const d = g.day,
     r = d.result,
     level = g.initialLevel ?? g.level,
-    key = level + "-" + d.minutes;
+    key = "hour-" + level + "-" + d.minutes;
   const previous = dayBook.best[key] ?? -1;
   dayBook.best[key] = Math.max(previous, g.score);
   if (!dayBook.endings.includes(r.ending)) dayBook.endings.push(r.ending);
@@ -207,22 +194,20 @@ function endDay() {
     positive: d.positive,
     negative: d.negative,
     reasons: r.reasons,
+    close: d.close,
   });
   writeDayBook();
   clearDaySave();
   dayOverlayClose();
   const shots = [
-    [
-      "review",
-      "12:55 · Controlul final",
-      "12:55 · Final inspection",
-      r.win
-        ? "„Bun. Magazin gol, treaba gata. Arătați-mi registrul!”"
-        : "„Ia să vedem de ce mai avem de lucru…”",
-      r.win
-        ? "“Good. Store empty, work done. Let’s see the ledger!”"
-        : "“Let’s see what’s keeping us here…”",
-    ],
+    ["closing", "12:55 · Închidem intrarea", "12:55 · Doors closed",
+      "Casierița termină plățile. Șeful se uită la ceas…",
+      "The cashier finishes checkout. The boss checks his watch…"],
+    ["review", "13:00 · Ultima verificare", "13:00 · Final headcount",
+      r.win ? "„Niciun client! V-am promis. Hai acasă!”" :
+        "„Încă avem clienți. Rămânem până la șase.”",
+      r.win ? "“No shoppers left! A promise is a promise. Let’s go home!”" :
+        "“We still have shoppers. We’re staying until six.”"]
   ];
   for (const [scene, ro, eng] of dayEpilogues[r.ending])
     shots.push([
@@ -236,7 +221,7 @@ function endDay() {
 }
 function beginDayFilm(shots, outro) {
   resetInput();
-  film = { day: true, time: 0, shots, outro, hold: outro ? 3.5 : 4.2 };
+  film = { day: true, time: 0, shots, outro, hold: outro ? 2.85 : 5 };
   state = "film";
   $("stage").classList.add("day-reel");
   $("overlay").classList.add("hidden");
@@ -257,12 +242,7 @@ function skipDayFilm() {
     dayBook.intro = true;
     writeDayBook();
     state = "play";
-    dayMessage(
-      tr(
-        "Deschide harta și alege depozitul din stânga.",
-        "Open the map and select the warehouse on the left.",
-      ),
-    );
+    dayMessage(tr("Atinge un client sau alege prima oprire.", "Tap a shopper or choose your first stop."));
     localize();
     sceneFocus();
     saveDay();
@@ -274,6 +254,10 @@ function skipDayFilm() {
 }
 function dayFilmTick(dt) {
   if (state !== "film" || document.hidden) return;
+  if (!film.outro && $("briefing")) {
+    film.time += dt;
+    return;
+  }
   const before = Math.floor(film.time / film.hold);
   film.time += dt;
   if (film.time >= film.shots.length * film.hold) return skipDayFilm();
@@ -292,9 +276,108 @@ function dayFilmTick(dt) {
     );
 }
 
+// The brass timepiece stays in shop coordinates, including the final sweep.
+function meetingClock(q,x,y,r,minute) {
+  q.save();
+  q.translate(x,y);
+  q.scale(r/50,r/50);
+  oval(q,1,5,52,52,"#160d0cd0");
+  const rim=q.createLinearGradient(-34,-43,32,49);
+  ["#fce0a2","#b06c34","#67321e","#e4a95c","#4e2c22"].forEach((col,i)=>rim.addColorStop(i/4,col));
+  oval(q,0,0,51,51,rim);
+  oval(q,0,0,46,46,"#492418");
+  const dial=q.createRadialGradient(-12,-14,8,0,0,45);
+  dial.addColorStop(0,"#fff9d8");dial.addColorStop(1,"#e2bf86");
+  oval(q,0,0,43,43,dial);
+  for(let i=0;i<60;i++){
+    q.rotate(Math.PI/30);
+    q.fillStyle=i%5?"#a37750":"#582e24";
+    q.fillRect(i%5?-.6:-1.6,-40,i%5?1.2:3.2,i%5?3:7);
+  }
+  q.lineCap="round";
+  for(const [a,w,h,col] of [[minute/720,5,21,"#482619"],[minute/60,3,31,"#752523"]]){
+    q.save();
+    q.rotate(a*2*Math.PI);
+    q.beginPath();q.moveTo(0,5);q.lineTo(0,-h);
+    q.lineWidth=w;q.strokeStyle=col;q.stroke();
+    q.restore();
+  }
+  oval(q,0,0,4,4,"#9f541f");
+  oval(q,-1,-1,1.8,1.8,"#ffe7a4");
+  q.restore();
+}
+function meetingTable(q,t) {
+  const edge=q.createLinearGradient(0,420,0,500);
+  edge.addColorStop(0,"#ca9056");
+  edge.addColorStop(.31,"#9f582d");
+  edge.addColorStop(.34,"#e1a165");
+  edge.addColorStop(.37,"#5b2b1d");
+  edge.addColorStop(1,"#251918");
+  q.fillStyle=edge;
+  q.beginPath();q.moveTo(277,420);q.lineTo(681,420);q.lineTo(752,448);
+  q.lineTo(752,500);q.lineTo(203,500);q.lineTo(203,448);q.closePath();q.fill();
+  for(let j=0;j<68;j++) {
+    q.fillStyle=j%3?"#ffd09824":"#3517143f";
+    q.fillRect(283+(j*47)%322,421+(j*13.4)%66,14+(j*39)%64,.45);
+  }
+  // The rota, pencil and a steaming enamel mug.
+  q.save();
+  q.translate(472,433);q.scale(1,.38);q.rotate(-.16);
+  q.fillStyle="#592c1b";q.fillRect(-50,-24,100,58);
+  q.fillStyle="#ffe7bd";q.fillRect(-47,-22,95,52);
+  q.fillStyle="#72533d";
+  for(let i=0;i<4;i++) q.fillRect(-41,-15+i*11,47+i%2*13,1.5);
+  q.rotate(.35);q.fillStyle="#8b2722";q.fillRect(2,7,60,5);
+  q.restore();
+  q.save();q.translate(382,427);
+  oval(q,1,0,21,4,"#2f181877");
+  q.strokeStyle="#521a15";q.lineWidth=4;q.beginPath();q.arc(-11,-13,7,0,Math.PI*2);q.stroke();
+  const red=q.createLinearGradient(-11,0,12,0);
+  red.addColorStop(0,"#6e201e");red.addColorStop(.28,"#dc5940");red.addColorStop(1,"#79211d");
+  q.fillStyle=red;q.beginPath();q.roundRect(-12,-24,24,24,4);q.fill();
+  oval(q,0,-23,12,3,"#ffecca");oval(q,0,-23,10,2,"#421a12");
+  if (!reduced) for(let j=0;j<5;j++) {
+    const u=(t*.48+j*.2)%1;
+    oval(q,Math.sin(t*2+u*5)*4,-26-u*24,2.4+u*4,4,"rgba(255,244,217,"+(.12*(1-u))+")");
+  }
+  q.restore();
+  scenicPart("meeting-swags",275,449,404,45,p=>garland(p,404,12));
+}
+function drawMeeting() {
+  const w=c.clientWidth,h=c.clientHeight;
+  if(!w||!h) return;
+  const scale=Math.min(2,devicePixelRatio||1,1720/w,1280/h);
+  const width=Math.round(w*scale),height=Math.round(h*scale);
+  if(c.width!==width||c.height!==height){c.width=width;c.height=height}
+  const t=reduced ? 0 : Math.floor(film.time*12)/12;
+  const entry=reduced ? 1 : Math.min(1,t/2);
+  const z=Math.max(width/1250,height/500,Math.min(width/310,height/291))*(1+.035*entry*(2-entry));
+  const x=clamp(471-width/(2*z),0,1250-width/z);
+  const y=clamp(328-height/(2*z),0,500-height/z);
+  ctx.save();
+  ctx.setTransform(z,0,0,z,-x*z,-y*z);
+  ctx.fillStyle="#412920";ctx.fillRect(0,0,1250,500);
+  setLayer(t);drawDaySet(t);
+  if(typeof drawWinterSet==="function")drawWinterSet(ctx,t,false);
+  meetingClock(ctx,472,232,36,0);
+  const listen={displayTime:t,observing:true};
+  if (width/z>410) {
+    puppet(ctx,2,256,447,166,1,listen);
+    puppet(ctx,0,690,447,168,-1,listen,{hue:135,hat:2,glasses:true});
+  }
+  puppet(ctx,0,391,461,190,1,{...listen,expression:"curious"},g);
+  puppet(ctx,1,553,462,188,-1,{displayTime:t,mode:"briefing",speaking:t%6<3.6});
+  meetingTable(ctx,t);
+  ctx.setTransform(1,0,0,1,0,0);
+  const vign=ctx.createRadialGradient(width*.5,height*.55,height*.2,width*.5,height*.55,Math.hypot(width,height)*.58);
+  vign.addColorStop(0,"#38180500");vign.addColorStop(1,"#04101fbb");
+  ctx.fillStyle=vign;ctx.fillRect(0,0,width,height);
+  ctx.restore();
+}
 // For a portrait shot, keep faces together and show the gallery overhead.
 // Camera interpolation runs separately from the stepped puppet poses.
 function drawDayFilm() {
+  if (!film.outro && $("briefing")) return drawMeeting();
   const ratio = clamp(
     innerWidth / Math.max(260, innerHeight - 172),
     0.92,
@@ -380,13 +463,20 @@ function drawDayFilm() {
   } else {
     setLayer(t);
     drawDaySet(t);
+    if (typeof drawWinterSet==="function") drawWinterSet(ctx,t,false);
     const stockClerk = { hue: 135, hat: 2, glasses: true };
     const bonus = scene === "magic" || scene === "prize";
     if (!desk && !stock && scene !== "bye") {
       cashierLayer({ ...idle, x: 909, d: -1 });
       drawDayCandy(t);
     }
-    if (scene === "bye") {
+    if (scene === "closing") {
+      puppet(ctx,0,670,461,150,1,idle,look);
+      puppet(ctx,1,854,463,163,-1,{...idle,mode:"inspect"});
+      // Five shop minutes are compressed into this one shot.
+      const progress = reduced ? 0 : clamp((p - .08) / .76, 0, 1);
+      meetingClock(ctx,763,332,41,55+5*progress);
+    } else if (scene === "bye") {
       puppet(ctx, 2, 990, 446, 146, 1, talking);
       puppet(ctx, 0, 1064 + phase * 98, 460, 160, 1, stride(phase * 98), look);
     } else if (desk) {
@@ -545,7 +635,9 @@ function drawDayFilm() {
   }
   const caption = $("caption");
   caption.hidden = state !== "film";
-  const label = tr(titleRO, titleEN);
+  const label = scene==="closing" && !reduced ?
+    (p>=.84 ? "13:00" : "12:"+Math.min(59,55+Math.floor(clamp((p-.08)/.76,0,1)*5))) +
+      tr("  ·  Ultimele plăți","  ·  Last payments") : tr(titleRO, titleEN);
   if (caption.dataset.scene !== label) caption.dataset.scene = label;
   setText(caption, tr(ro, eng));
 }
@@ -629,15 +721,14 @@ function dayRecords(result = null) {
       add(status, "strong", tr("★ Primă de Crăciun", "★ Christmas bonus"));
     else add(status, "span", tr("Fără primă de Crăciun", "No Christmas bonus"));
     const reasons = add(page, "ul", "", "ledgerReasons");
-    if (r.win)
-      add(
-        reasons,
-        "li",
-        tr(
-          "La 12:55 toate sarcinile erau gata, magazinul era gol și ai trecut controlul.",
-          "At 12:55 all jobs were done, the shop was empty and you passed inspection.",
-        ),
-      );
+    if (r.close) {
+      add(reasons,"li",tr("Clienți la 12:55 · ","Inside at 12:55 · ")+r.close.before+
+        "  →  13:00 · "+r.close.after);
+      if (r.close.paid) add(reasons,"li",tr("Ultimele plăți preluate de casieră · ","Final sales at checkout · ")+r.close.paid);
+    }
+    if (r.win) add(reasons,"li",tr("Magazin gol la 13:00. Pleci acasă!","Empty at 13:00. Time to go home!"));
+    if (r.win && !r.bonus && r.reasons.length)
+      add(reasons,"li",tr("Ai pierdut prima din următoarele motive","Reasons for missing the bonus"),"bonusHeading");
     for (const pair of r.reasons) add(reasons, "li", tr(...pair));
     const grid = add(page, "dl", "", "ledgerGrid");
     for (const [label, value] of [
@@ -672,9 +763,10 @@ function dayRecords(result = null) {
         ),
       );
     for (const [key, value] of rows) {
-      const [level, minutes] = key.split("-").map(Number);
+      const [level, minutes] = key.replace(/^hour-/,"").split("-").map(Number);
+      const old = key.startsWith("hour-") ? "" : tr(" · anterior"," · previous");
       add(
-        add(page, "p", dayRecordLabel(level, minutes), "ledgerStatus"),
+        add(page, "p", dayRecordLabel(level, minutes)+old, "ledgerStatus"),
         "strong",
         String(value),
       );

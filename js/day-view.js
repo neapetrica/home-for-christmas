@@ -11,6 +11,7 @@ if ("ResizeObserver" in window) {
 let followX = null,
   followTime = 0;
 function resetDayCamera() {
+  resetStageTravel();
   stageSize = null;
   followX = null;
   followTime = 0;
@@ -109,23 +110,8 @@ function paintDay(map, cast = stageCast()) {
   }
   drawDaySet(t);
   if (!map && typeof drawWinterSet === "function") drawWinterSet(ctx, t, false);
-  const { worker, boss, player } = cast;
-  if (puppetVisible(worker))
-    puppet(
-      ctx,
-      0,
-      worker.x,
-      worker.y,
-      151,
-      d.worker.d,
-      { ...d.worker, dayProp: d.worker.mode === "carry" },
-      { hue: 135, glasses: true, hat: 2 },
-    );
-  if (puppetVisible(boss))
-    puppet(ctx, 1, boss.x, boss.y, 154, boss.dir, boss.actor);
-  cashierLayer({ ...g.cashier, x: cast.cashier.x });
-  drawDayCandy(t);
-  drawShoppers(cast, t);
+  const {player}=cast;
+  drawAisle(cast,t);
   const prop =
     !!d.box ||
     !!(
@@ -170,14 +156,15 @@ function paintDay(map, cast = stageCast()) {
     // feet so the pin never obscures a face or an object.
     oval(ctx, player.x, player.y + 1, 37, 17, "#052829");
     oval(ctx, player.x, player.y + 1, 30, 11, "#8affdb");
-    for (const { actor: n, x } of cast.clients) {
+    for (const { actor: n, x, markerY } of cast.clients) {
       if (!n.asking || n.leaving) continue;
-      oval(ctx, x, 294, 25, 25, "#361c13");
-      oval(ctx, x, 294, 20, 20, "#ffda88");
+      const y=Math.max(256,markerY-9);
+      oval(ctx, x, y, 25, 25, "#361c13");
+      oval(ctx, x, y, 20, 20, "#ffda88");
       ctx.fillStyle = "#35180c";
       ctx.font = "bold 35px Georgia";
       ctx.textAlign = "center";
-      ctx.fillText("?", x, 306);
+      ctx.fillText("?", x, y+12);
     }
     return;
   }
@@ -209,14 +196,14 @@ function paintDay(map, cast = stageCast()) {
     ctx.fillStyle = "#ffd886";
     ctx.fillRect(g.x - 31, player.y - 172, 62 * f, 5);
   }
-  for (const { actor: n, x } of cast.clients) {
+  for (const { actor: n, x, markerY } of cast.clients) {
     if (
       n.asking &&
       !n.leaving &&
       x >= camera.x + 14 &&
       x <= camera.x + camera.w - 14
     ) {
-      const y = 303 + (reduced ? 0 : Math.sin(t * 3) * 2);
+      const y = markerY + (reduced ? 0 : Math.sin(t * 3) * 2);
       oval(ctx, x, y, 14, 14, "#522915");
       oval(ctx, x, y, 12, 12, "#ffda88");
       ctx.fillStyle = "#432216";
@@ -235,12 +222,36 @@ function targetAtDay(x, y, f, canvas) {
   const nearest = (ids) =>
     ids.sort((a, b) => Math.abs(pos(a) - x) - Math.abs(pos(b) - x))[0];
   // The question mark extends above the puppet and can overlap a shelf.
-  if (!f && y >= 268 && y <= 321) {
+  const view=canvas && castViews.get(canvas);
+  if(view?.owner===g){
+    const signs = view.clients.filter(p=>p.source.asking && dayCustomer(p.id) &&
+      Math.abs(x-p.x)<=30 && Math.abs(y-(canvas===c?p.markerY:Math.max(256,p.markerY-9)))<=26);
+    if(signs.length)return nearest(signs.map(p=>p.id));
+    // Keep the glass itself tappable at the counter when a shopper walks
+    // through the gap. Outside the jar, the puppet keeps its full hit area.
+    if (canvas === c && f === 0 && g.f === 0 &&
+        Math.abs(g.x - dayLocations.candy[0]) <= 65 &&
+        Math.abs(x - dayLocations.candy[0]) <= 18 && y >= 327 && y <= 363)
+      return "candy";
+    const hit=stories.filter(id=>{
+      const p=view.points.get(id);
+      if(!p)return false;
+      const feet=p.y-y;
+      return feet>15 && feet<170*p.scale && Math.abs(x-p.x)<38;
+    });
+    if(hit.length) {
+      const distance=id=>{
+        const p=view.points.get(id);
+        return Math.hypot(x-p.x,y-(p.y-104*p.scale));
+      };
+      return hit.sort((a,b)=>distance(a)-distance(b))[0];
+    }
+  } else if (!f && y >= 268 && y <= 321) {
     const marker = nearest(stories.filter((id) => dayCustomer(id)?.asking));
     if (marker && Math.abs(pos(marker) - x) <= 30) return marker;
   }
   const actor = nearest(stories);
-  if (actor && h > 28 && h < 170 && Math.abs(pos(actor) - x) < 38) return actor;
+  if (!view && actor && h > 28 && h < 170 && Math.abs(pos(actor) - x) < 38) return actor;
   const loc = nearest(dayPlaces.filter((i) => dayTarget(i).f === f));
   if (loc && h > 14 && h < 200 && Math.abs(dayTarget(loc).x - x) < 62)
     return loc;

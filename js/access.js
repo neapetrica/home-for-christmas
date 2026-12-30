@@ -78,7 +78,10 @@ function accessLabels() {
 }
 function sceneFocus() {
   if (state === "play") c.focus({ preventScroll: true });
-  else if (state === "film") $("skip").focus({ preventScroll: true });
+  else if (state === "film") {
+    const first = film?.day && !film.outro && $("meetClient");
+    (first || $("skip")).focus({preventScroll:true});
+  }
   else if (state === "paused") $("paused").focus({ preventScroll: true });
   else if (state === "end") $("heading").focus({ preventScroll: true });
   else $("mode").focus({ preventScroll: true });

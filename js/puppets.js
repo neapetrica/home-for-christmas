@@ -1,7 +1,10 @@
 // Acting beats are tied to the simulation, except for the silent shop-window loop.
 function actingTime(actor) {
   if (!actor || reduced) return 0;
-  if (actor.displayTime != null) return actor.displayTime;
+  if (actor.displayTime != null) {
+    if (actor.mode === "briefing") return Math.floor(actor.displayTime * 12 + 1e-6) / 12;
+    return actor.displayTime;
+  }
   return Math.floor((film ? film.time : g.t) * 12) / 12;
 }
 function talkingNow(actor, t) {
@@ -17,7 +20,7 @@ function talkingNow(actor, t) {
 const faceRig = [
   // mouth x,y, angle, neck x,y, head silhouette below the chin
   [274, 138, .09, 229, 163, "M120 144 L195 157 Q234 180 319 177"],
-  [278, 126, -.23, 228, 158, "M100 121 L153 130 Q240 185 322 178"],
+  [278, 126, -.23, 228, 158, "M100 141 L159 140 Q224 183 283 177 Q319 174 330 129"],
   [278, 144, .12, 233, 165, "M100 179 L189 181 L223 165 Q260 184 336 170"],
   [277, 153, -.07, 226, 161, "M110 138 L181 153 Q250 193 320 179"],
   [289, 136, .38, 223, 161, "M113 144 L201 173 Q275 220 350 197"],
@@ -53,7 +56,9 @@ function facialCue(id, actor, emote) {
   if (actor.moving) return "";
   if (id === 0 && actor.serving) return "curious";
   if (id === 1) {
+    if (actor.mode === "briefing") return "briefing";
     if (actor.mode === "notice") return "surprise";
+    if (actor.mode === "warning") return "angry";
     if (actor.mode === "inspect" || actor.mode === "investigate") return "angry";
   }
   if (actor.mode === "complain") return "angry";
@@ -61,10 +66,44 @@ function facialCue(id, actor, emote) {
   if (actor.mode === "ask" || actor.asking)
     return ["worry","curious","angry","curious","curious","worry"][actor.profile] || "curious";
   if (actor.mode === "browse" && actor.profile === 4) return "curious";
+  if (actor.mode === "queue" && (actor.profile === 0 || actor.profile === 5)) return "worry";
+  if (actor.mode === "guided") return "curious";
   return "";
 }
+// Ease between held key poses without a second timer, including on pause.
+function poseBeat(t, start, peak, release, end) {
+  if (reduced || t <= start || t >= end) return 0;
+  const u = Math.min(1, (t-start)/(peak-start), (end-t)/(end-release));
+  return u*u*(3-2*u);
+}
+function briefingAt(t) {
+  const beat = t % 6;
+  return {
+    watch: poseBeat(beat, .08, .58, 1.21, 1.75),
+    finger: reduced ? 1 : poseBeat(beat, 1.27, 1.8, 3.2, 3.85),
+    accent: poseBeat(beat, 2.13, 2.36, 2.45, 2.78),
+  };
+}
+function customerBeat(actor,t) {
+  const profile=actor.profile ?? actor.kind ?? 0;
+  const period=[2.6,4.6,4.2,5.1,3.8,3.1][profile] || 4;
+  return poseBeat((t+(actor.ticket||0)*.62)%period,.25,.7,1.08,1.56);
+}
 function nodAngle(id, actor, face, t) {
-  if (!face || reduced || actor.moving) return 0;
+  if (!actor || reduced || actor.moving) return 0;
+  if (face === "briefing") {
+    const {watch,finger,accent}=briefingAt(t);
+    return .146*watch-.054*finger+.085*accent+.012*Math.sin(t*5);
+  }
+  if (id>=4 && ["browse","queue","guided","ask"].includes(actor.mode)) {
+    const angle = actor.mode==="queue" ? .105 :
+      actor.mode==="browse" ? (id===5 ? .145 : -.084) :
+      [-.076,.084,-.044,.074,-.105,.06][actor.profile] || -.056;
+    const shift=customerBeat(actor,t);
+    const base=face==="angry" ? .056 : face==="worry" ? -.048 : face ? .024 : 0;
+    return base+shift*angle;
+  }
+  if (!face) return 0;
   const beat = t * (4 + (actor.profile || 0) * .27) + (actor.ticket || 0);
   if (face === "laugh") return -.11 + .045 * Math.cos(beat * 2.8);
   if (face === "angry") return .075 + .04 * Math.sin(beat * 1.8);
@@ -84,7 +123,13 @@ function puppetMouth(q, id, face, speaking, t) {
   const {x,y,a} = faceRig[id];
   let open = speaking ? [2,5,8,4,0,3,6,0,1][Math.floor(t*12)%9] : 0;
   let width = 12;
-  if (face === "surprise") {
+  if (face === "briefing") {
+    // Break the announcement into short phrases with a breath between them.
+    const beat = t%6;
+    if (!speaking || beat > 3.8 || (beat>.84 && beat<1.38)) return;
+    open = [3,6,9,7,3,1,6,4,0,2,7,5][Math.floor(t*12)%12];
+    width = 12 + 2*Math.sin(t*9);
+  } else if (face === "surprise") {
     open = 10 + Math.cos(t * 7) * 2;
     width = 8;
   } else if (face === "laugh") {
@@ -118,22 +163,38 @@ function puppetMouth(q, id, face, speaking, t) {
   }
   q.restore();
 }
+// Two reusable felt hand poses, with the index and thumb separated by a seam.
+const handTiles = new Map();
 function mitt(q, x, y, a, point) {
+  const key = !!point;
+  if (!handTiles.has(key)) {
+    const tile=document.createElement("canvas");
+    tile.width=136;tile.height=88;
+    const v=tile.getContext("2d");
+    v.setTransform(2,0,0,2,46,46);
+    const finger=(x,y,w,h)=>{
+      const shade=v.createLinearGradient(x,y-h,x,y+h);
+      shade.addColorStop(0,"#ffd1a0");
+      shade.addColorStop(.55,"#dd9b6e");
+      shade.addColorStop(1,"#96533a");
+      oval(v,x,y+1,w+.6,h,"#743e2b");
+      oval(v,x,y,w,h,shade);
+    };
+    finger(0,0,19,16);
+    if (point) finger(19,-9,22,5.6);
+    for (let i=0;i<4;i++) finger(11-i*i*.6,-8+i*6.4,10-i*.65,5.2);
+    v.rotate(-.43);
+    finger(1,-10,11,6);
+    handTiles.set(key,tile);
+  }
   q.save();
-  q.translate(x, y);
+  q.translate(x,y);
   q.rotate(a);
-  const skin = q.createRadialGradient(4, -9, 2, 1, -1, 25);
-  skin.addColorStop(0, "#ffd099");
-  skin.addColorStop(0.64, "#c5845e");
-  skin.addColorStop(1, "#81412c");
-  oval(q, 0, 0, 19, 16, skin);
-  if (point) oval(q, 15, -9, 20, 6, skin);
-  oval(q, 1, -12, 11, 6, skin);
-  for (let i = 0; i < 3; i++) oval(q, 10 - i * 2, -2 + i * 6, 10, 4.4, skin);
+  q.drawImage(handTiles.get(key),-23,-23,68,44);
   q.restore();
 }
 function counterGesture(q, id, actor) {
-  if (!actor || (actor.moving && id !== 7) || ![0, 2, 7].includes(id)) return;
+  if (!actor || actor.observing || (actor.moving && id !== 7) || ![0, 2, 7].includes(id)) return;
   const t = actingTime(actor),
     clerk = id === 2,
     parcel = id === 7;
@@ -166,14 +227,18 @@ function counterGesture(q, id, actor) {
   const sleeve = clerk ? "#a03833" : "#343748";
   const shoulder = [clerk ? 259 : 263, 217];
   const elbow = [292 + 9 * scan, 268 - 18 * scan];
+  const weight = parcel && actor.moving && !reduced ?
+    Math.sin(gait(7,actor)*Math.PI/4-.42) :
+    parcel && actor.mode==="decide" ? -.65*customerBeat(actor,t) : 0;
   const hand = parcel
-    ? [317, 272]
+    ? [317, 272+5*weight]
     : [339 + 26 * scan, clerk ? 244 + lift * 21 - 45 * scan : 270 - lift * 75];
   limb(q, shoulder, elbow, 38, sleeve, "#211b25");
   limb(q, elbow, hand, 31, sleeve, "#211b25");
   if (parcel) {
     q.save();
-    q.translate(291, 195 + Math.round(2 * Math.sin(t * 4)));
+    q.translate(291, 195+5*weight+Math.round(2*Math.sin(t*4)));
+    q.rotate(.034*weight);
     const kraft = q.createLinearGradient(0, 0, 94, 0);
     kraft.addColorStop(0, "#e7aa68");
     kraft.addColorStop(0.73, "#c3844c");
@@ -192,6 +257,24 @@ function counterGesture(q, id, actor) {
     for (let i = 0; i < 6; i++) q.fillRect(44 + i * 3, 25, 1 + (i % 2), 8);
     q.fillStyle = "#fff3bf";
     q.fillRect(0, 0, 68, 1.8);
+    // Ribbon follows the darker side of the folded parcel.
+    q.fillStyle="#a52a21";
+    q.fillRect(0,43,69,9);
+    q.fillStyle="#711f1e";
+    q.fillRect(69,43,25,9);
+    q.fillStyle="#f1bc64";
+    q.fillRect(0,44,69,1.3);
+    q.fillRect(0,49,69,1.3);
+    q.save();
+    q.translate(15,48);
+    q.rotate(-.21);
+    for(const dir of [-1,1]) {
+      oval(q,dir*8,0,9,7,"#b63026");
+      oval(q,dir*9,2,6,3,"#65171a");
+      oval(q,dir*9,-4,4,1,"#ffa867");
+    }
+    oval(q,0,1,5,6,"#d3452a");
+    q.restore();
     q.restore();
   }
   mitt(q, hand[0], hand[1], point ? -0.48 : 0.06, point);
@@ -524,7 +607,10 @@ const eyes = [
 function beadEyes(q, id, actor, face, t) {
   const pace = t + id*.53 + (actor?.ticket || 0)*.35;
   const blink = t && pace % (3.45 + id*.17) < .14;
-  if (!face && !blink) return;
+  const brief = face === "briefing" && briefingAt(t);
+  const lookingDown = brief ? brief.watch : id>=4 && actor && !actor.moving &&
+    (actor.mode==="queue" || (id===5 && actor.mode==="browse")) ? customerBeat(actor,t) : 0;
+  if (!face && !blink && !lookingDown) return;
   const wide = face === "surprise";
   const glancing = face === "curious" || face === "worry";
   const glance = !reduced && glancing && pace % 2.4 < .63;
@@ -545,15 +631,15 @@ function beadEyes(q, id, actor, face, t) {
       q.moveTo(x-r,y+1);
       q.quadraticCurveTo(x,y + (blink ? 5 : -8),x+r,y);
       q.stroke();
-    } else if (wide || glancing || face === "angry") {
+    } else if (wide || glancing || face === "angry" || brief || lookingDown) {
       const b = r * (wide ? 1.26 : 1);
       const bead = q.createRadialGradient(x+2,y-2,1,x,y,b+1);
       bead.addColorStop(0,"#fff9e6");
       bead.addColorStop(.74,"#eedcc1");
       bead.addColorStop(1,"#bf8563");
       oval(q,x,y,b,b+1,bead);
-      const px = x + b * (glance ? -.24 : .34);
-      const py = y + (glance ? 2 : 0);
+      const px = x + b * (glance ? -.24 : .34) - b*.38*lookingDown;
+      const py = y + (glance ? 2 : 0) + b*.38*lookingDown;
       oval(q,px,py,r*.48,r*.74,"#2b1d1b");
       oval(q,px+.6,py+.5,r*.31,r*.59,"#181420");
       oval(q,px+1,py-r*.35,r*.18,r*.16,"#fffdf4");
@@ -634,6 +720,11 @@ function winterExtras(q, actor, reaction) {
     q.moveTo(0,0);
     q.bezierCurveTo(-31,-102,3,-97,50,-92);
     q.stroke();
+    const bounce = reduced ? 0 : actor.moving ?
+      Math.sin(gait(5,actor)*Math.PI/4-.72) :
+      Math.sin(actingTime(actor)*4)*.35;
+    q.translate(0,bounce*2.7);
+    q.rotate(bounce*.12);
     const fluff = q.createRadialGradient(6,-6,2,0,0,29);
     fluff.addColorStop(0,"#f86443");
     fluff.addColorStop(.73,"#ae2023");
@@ -661,7 +752,7 @@ function muffler(q, actor, t) {
   q.translate(197, 171);
   const sway = actor?.moving && !reduced
     ? 0.14 * Math.sin((gait(4, actor) * Math.PI) / 8 - 0.55)
-    : 0.035 * Math.sin(t * 3);
+    : 0.035 * Math.sin(t * 3) + (actor ? .045*customerBeat(actor,Math.max(0,t-.16)) : 0);
   for (let i = 0; i < 2; i++) {
     q.save();
     q.rotate(0.32 - i * 0.44 + sway * (1 + i));
@@ -686,28 +777,104 @@ function muffler(q, actor, t) {
     oval(q, i, -3, 2, 12 - Math.abs(i - 15) * 0.1, "#e4995a87");
   q.restore();
 }
+// Lift the sleeve, retaining the nap of the original suit and a full coat
+// behind it. The pieces are shared by the meeting, phone and warning poses.
+let suitPieces;
+function tailoredSuit() {
+  if (suitPieces) return suitPieces;
+  const cut=(w,h,paint)=>{
+    const tile=document.createElement("canvas");
+    tile.width=w; tile.height=h;
+    paint(tile.getContext("2d"));
+    return tile;
+  };
+  const sleeve=cut(60,106,v=>{
+    v.fillStyle="#29252b";
+    v.beginPath();v.roundRect(0,0,60,106,28);v.fill();
+    v.globalCompositeOperation="source-atop";
+    v.drawImage(art[1],atlasX(1)+115,188,51,101,0,0,60,106);
+    const seam=v.createLinearGradient(0,0,60,0);
+    seam.addColorStop(0,"#ffdfae46");seam.addColorStop(.4,"#5a402400");
+    seam.addColorStop(1,"#100e18a9");
+    v.fillStyle=seam;v.fillRect(0,0,60,106);
+  });
+  const lining=cut(114,184,v=>{
+    v.beginPath();v.moveTo(61,1);v.quadraticCurveTo(21,8,17,109);
+    v.quadraticCurveTo(14,150,33,151);v.lineTo(40,183);v.lineTo(100,183);v.lineTo(99,41);v.closePath();
+    v.fillStyle="#21191b";v.fill();
+    v.globalCompositeOperation="source-atop";
+    v.drawImage(art[1],atlasX(1)+172,172,49,173,10,0,94,184);
+  });
+  const watch=cut(52,57,v=>{
+    v.fillStyle="#4a271c";v.fillRect(0,18,52,22);
+    v.fillStyle="#a16b40";v.fillRect(0,19,52,2);
+    oval(v,25,30,20,20,"#110d14ab");
+    const brass=v.createLinearGradient(12,10,37,44);
+    for (const [stop,color] of [[0,"#fff6b8"],[.28,"#af5f24"],[.63,"#ffe693"],[1,"#975828"]])
+      brass.addColorStop(stop,color);
+    oval(v,26,28,19,19,brass);
+    oval(v,26,28,15,15,"#514039");
+    oval(v,26,28,13,13,"#fff3c9");
+    v.translate(26,28);
+    v.fillStyle="#57311d";
+    for(let i=0;i<12;i++){
+      v.fillRect(-.9,-12,1.8,i%3===0?3.5:2);
+      v.rotate(Math.PI/6);
+    }
+    v.fillRect(-1.3,-10,2.6,11);
+    v.fillRect(-2,-8,4,8);
+    v.fillStyle="#b73519";v.fillRect(-.65,-1,1.3,12);
+    oval(v,-4,-7,4,2,"#fff9");
+  });
+  return suitPieces={sleeve,lining,watch};
+}
+function coatSegment(q,x,y,x2,y2,width) {
+  const dx=x2-x,dy=y2-y;
+  q.save();
+  q.translate(x,y);
+  q.rotate(-Math.atan2(dx,dy));
+  q.drawImage(tailoredSuit().sleeve,-width/2,-width*.4,width,Math.hypot(dx,dy)+width*.8);
+  q.restore();
+}
+function briefingArm(q,actor) {
+  // The farther arm swings in an arc from the elbow. The index leads each
+  // emphatic word while the wrist lags behind the lifted forearm.
+  const {finger,accent}=briefingAt(actingTime(actor));
+  const ex=302+32*finger, ey=254-15*finger;
+  const angle=.13+2.86*finger-.21*accent;
+  const hx=ex+Math.sin(angle)*72,hy=ey+Math.cos(angle)*72;
+  coatSegment(q,284,198,ex,ey,50);
+  coatSegment(q,ex,ey,hx-14*Math.sin(angle),hy-14*Math.cos(angle),45);
+  mitt(q,hx,hy,Math.PI/2-angle,finger>.7);
+}
 function supervisorPose(q, actor) {
-  if (
-    !actor ||
-    actor.moving ||
-    !["notice", "busy", "warning"].includes(actor.mode)
-  )
-    return;
-  const call = actor.mode === "busy",
-    warn = actor.mode === "warning";
-  const lift = reduced ? 0 : Math.sin(actingTime(actor) * 7) * 6;
-  const elbow = [188, 254],
-    hand = call ? [195, 125] : warn ? [365, 178 + lift] : [280, 155 + lift];
-  limb(q, [157, 199], elbow, 56, "#413235", "#17151a");
-  limb(q, elbow, hand, 44, "#413235", "#17151a");
+  if (!actor || actor.moving || !raisedSleeve.has(actor.mode)) return;
+  const t=actingTime(actor), call=actor.mode==="busy",warn=actor.mode==="warning";
+  const meeting=actor.mode==="briefing";
+  const check=meeting ? briefingAt(t).watch : actor.mode==="inspect" ?
+    .68+.32*poseBeat(t%3,.12,.52,1.4,1.85) : 0;
+  const beat=Math.sin(t*7);
+  const ex=call ? 142 : warn ? 215 : meeting || check ? 154+21*check : 184;
+  const ey=call ? 218 : warn ? 229 : meeting || check ? 262-4*check : 240;
+  const hx=call ? 185 : warn ? 309 : meeting || check ? 232+18*check : 248;
+  const hy=call ? 134 : warn ? 196+beat*6 : meeting || check ? 261-49*check+2*beat : 177+beat*3;
+  const a=Math.atan2(hy-ey,hx-ex);
+  coatSegment(q,151,192,ex,ey,60);
+  coatSegment(q,ex,ey,hx-23*Math.cos(a),hy-23*Math.sin(a),51);
+  q.save();
+  q.translate(hx,hy);q.rotate(a);
+  q.fillStyle="#ffefd7";q.fillRect(-24,-17,8,34);
+  q.rotate(-Math.PI/2);
+  q.drawImage(tailoredSuit().watch,-26,-68);
+  q.restore();
   if (call) {
     q.fillStyle = "#111520";
     q.beginPath();
-    q.roundRect(183, 71, 34, 72, 8);
+    q.roundRect(171, 71, 34, 72, 8);
     q.fill();
-    oval(q, 191, 82, 4, 4, "#7388a8");
+    oval(q, 180, 82, 4, 4, "#7388a8");
   }
-  mitt(q, ...hand, warn ? -0.28 : -0.85, warn);
+  mitt(q,hx,hy,a,warn);
 }
 function details(q, id, actor) {
   const t = actingTime(actor);
@@ -715,7 +882,9 @@ function details(q, id, actor) {
     q.save();
     q.translate(233, 175);
     const stride = actor?.moving && !reduced;
-    q.rotate(stride ? 0.16 * Math.sin(gait(1, actor) * Math.PI / 8 - 0.7) : 0.02 * Math.sin(t * 5));
+    const shift = actor?.mode==="briefing" && !reduced ? briefingAt(Math.max(0,t-.17)) : null;
+    q.rotate(stride ? 0.16 * Math.sin(gait(1, actor) * Math.PI / 8 - 0.7) :
+      0.02 * Math.sin(t * 5) + (shift ? .11*shift.watch-.075*shift.accent : 0));
     q.strokeStyle = "#632728";
     q.lineWidth = 5;
     q.beginPath();
@@ -969,6 +1138,10 @@ function idleAccent(id, actor, t) {
   const pace = t * (2.1 + (actor.profile || 0) * 0.41) + (actor.ticket || 0);
   const pulse = Math.sin(pace);
   if (id === 1) {
+    if (actor.mode === "briefing") {
+      const {watch,finger,accent} = briefingAt(t);
+      return .037*watch-.012*finger+.026*accent;
+    }
     if (actor.mode === "notice") return -0.035 + 0.012 * pulse;
     if (actor.mode === "inspect") return 0.037 + 0.022 * pulse;
     if (actor.mode === "busy") return 0.019 * Math.sin(t * 5);
@@ -990,10 +1163,10 @@ function idleAccent(id, actor, t) {
     if (job.id === "phone") return -0.018 + 0.014 * Math.sin(t * 5);
     return 0.019 + 0.014 * Math.sin(t * 8);
   }
-  if (actor.mode === "browse") return 0.024 + 0.025 * pulse;
-  if (actor.mode === "ask") return 0.018 + 0.029 * pulse;
-  if (actor.mode === "decide") return 0.022 * Math.sin(t * 8);
-  if (actor.mode === "queue" && actor.profile === 0) return 0.021 * Math.sin(t * 6);
+  if (actor.mode === "browse") return .009*pulse+.028*customerBeat(actor,t);
+  if (actor.mode === "ask") return .013+.017*pulse+.022*customerBeat(actor,t);
+  if (actor.mode === "decide") return .024*customerBeat(actor,t)*(actor.advised ? 1 : -1);
+  if (actor.mode === "queue") return (actor.profile===0 ? .032 : .018)*customerBeat(actor,t);
   return 0;
 }
 
@@ -1015,7 +1188,9 @@ function reactionPose(q, id, actor, face) {
   q.scale(1, 1 + [0.009, 0.008, 0.013, 0.01, 0.014, 0.012, 0.027, 0.015][id] * beat * envelope);
   q.translate(-rigs[id][0], -434);
 }
-const raisedArmMask = new Path2D("M0 0 H443 V442 H0 Z M1 234 H130 L166 286 L184 338 H1 Z");
+const raisedSleeve = new Set(["briefing","notice","busy","warning","inspect"]);
+const raisedArmMask = new Path2D("M0 0 H443 V442 H0 Z M1 170 H149 L165 290 L178 344 H1 Z");
+const farHandMask = new Path2D("M0 0 H443 V442 H0 Z M329 239 L315 301 L300 345 H437 V239 Z");
 const liftedHandMasks = [279, 269, 273].map(x => {
   const mask = new Path2D();
   mask.rect(0,0,443,442);
@@ -1047,10 +1222,13 @@ function puppet(q, id, x, y, height, dir = 1, actor = null, look = null) {
       id === 1 &&
       !emotion &&
       !actor?.moving &&
-      ["notice", "busy", "warning"].includes(actor?.mode);
+      raisedSleeve.has(actor?.mode);
     if (raised) {
+      if(actor.mode==="briefing") briefingArm(q,actor);
+      q.drawImage(tailoredSuit().lining,112,166);
       q.save();
       q.clip(raisedArmMask, "evenodd");
+      if(actor.mode==="briefing") q.clip(farHandMask,"evenodd");
     }
     if (lifted) {
       q.save();
@@ -1059,6 +1237,12 @@ function puppet(q, id, x, y, height, dir = 1, actor = null, look = null) {
     if (angle) {
       const {nx,ny,body} = faceRig[id];
       oval(q,nx,ny,35,18,"#713b2b");
+      if (id===1) {
+        // The chin clears the lapel when he looks down at the watch.
+        // Keep the folded collar visible through the pivot.
+        oval(q,192,145,35,22,"#2f292c");
+        oval(q,214,146,34,21,"#884c37");
+      }
       q.save();
       q.clip(body,"evenodd");
       q.drawImage(sheet,sx,sy,443,442,0,0,443,442);
@@ -1097,7 +1281,7 @@ function puppet(q, id, x, y, height, dir = 1, actor = null, look = null) {
   } else if (actor?.moving && !reduced)
     walkPose(q, id, actor, height, look, sheet, face, t);
   else {
-    if (actor && !reduced && !film) {
+    if (actor && !reduced && (!film || actor.mode==="briefing")) {
       // Stop-motion hold poses pivot at the boots, keeping the contact point fixed.
       const t = actingTime(actor);
       const beat =

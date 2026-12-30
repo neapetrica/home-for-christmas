@@ -106,11 +106,7 @@ function start(force = false) {
     initDay(+$("minutes").value);
     setDayView();
     saveDay();
-    if (seenIntro()) {
-      localize();
-      sceneFocus();
-      dayMessage(dayHint());
-    } else startDayIntro();
+    startDayIntro();
     return;
   }
   log(
@@ -406,7 +402,7 @@ function perform(i) {
 let uiTick = 0;
 function update(dt) {
   if (isDay()) {
-    if (state === "play") dayTick(dt);
+    if (state === "play") dayTick(dt * shiftSpeed());
     return;
   }
   if (state !== "play") return;

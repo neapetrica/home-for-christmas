@@ -7,9 +7,6 @@ let lastSaved = -10,
   changedDay = false,
   persistence = true;
 const presets = dayBalance.presets;
-function seenIntro() {
-  return dayBook.intro;
-}
 function storedDay() {
   try {
     if (persistence) return localStorage.getItem(saveKey);
@@ -144,6 +141,9 @@ function readDay() {
     )
       throw Error("save");
     for (const key of ["tasks", "inv", "tricks"]) s[key] = new Set(s[key]);
+    // 1.x saves keep their elapsed fraction, quotas, customers and jobs.
+    // Avoid a retroactive arrival if their last ten minutes have begun.
+    if (typeof d.lastVisit!=="boolean") d.lastVisit=s.t>=d.duration*45/55;
     return s;
   } catch {
     clearDaySave();
@@ -200,6 +200,8 @@ $("pocketKey").onclick = () => {
 $("hintKey").onclick = () => book("hint");
 const dayText = (id, a, b) => setText($(id), tr(a, b));
 function dayMenu() {
+  if (state!=="play") waitingShift=null;
+  meetingUI();
   const on = isDay(),
     isMain = $("mode").value === "day",
     menu = state === "menu";
@@ -228,12 +230,12 @@ function dayMenu() {
       memoryDay ? "A newer save was found in another tab. Choose Continue to resume it."
         : "This shift was finished or deleted in another tab.",
     );
-  if (isMain) dayText("start", "Joacă", "Play");
+  if (isMain) dayText("start", "La ședință", "Join meeting");
   dayText("tune", "Personalizare", "Customize");
   dayText("honors", "Recorduri", "Records");
   dayText("customTitle", "Înainte de tură", "Before your shift");
   dayText("doneCustom", "Gata", "Done");
-  dayText("lengthTitle", "Durată", "Duration");
+  dayText("lengthTitle", "Durată reală", "Real time");
   dayText("reactionTitle", "Reacții", "Reactions");
   tr("Naturale|Grave|Oprite", "Natural|Low|Off")
     .split("|")
@@ -288,7 +290,14 @@ function dayMessage(text) {
 }
 function dayHUD() {
   if (!isDay()) return;
-  setText($("clockFace"), dayClock());
+  const clock=$("clockFace"), time=dayClock();
+  if (clock.textContent!==time) {
+    setText(clock,time);
+    clock.style.setProperty("--elapsed",Math.min(100,100*g.t/g.day.duration)+"%");
+    clock.classList.toggle("lastCall",g.t>=g.day.duration*45/55);
+  }
+  const label=time+tr(" · Detaliile turei. Închidem la 12:55."," · Shift details. Doors close at 12:55.");
+  if(clock.getAttribute("aria-label")!==label) nameControl(clock,label);
   setText($("insideCount"), tr("Clienți ", "Inside ") + dayInside());
   setText($("workCount"), tr("Sarcini ", "Tasks ") + g.tasks.size + "/4");
   $("insideCount").classList.toggle("waiting", g.clients.some(n => n.asking && !n.leaving));
@@ -296,9 +305,26 @@ function dayHUD() {
   if ($("dayStep")) updateStep();
   if (g.t >= toastUntil) $("dayToast").hidden = true;
 }
-// A contextual shortcut travels only. The wheel still owns the decision.
+// Waiting is opt-in. The real simulation continues, including staff, pranks
+// and deadlines. Do not fast-forward a transaction or a customer's patience.
+let waitingShift=null;
+function shiftSpeed() {
+  const d=g.day;
+  if (waitingShift!==d || g.clients.length || d.lastVisit || d.job || d.route ||
+    d.focus || g.moving || dir || choice.open || bookPage || keys.a || keys.d ||
+    keys.ArrowLeft || keys.ArrowRight) {
+    waitingShift=null;
+    return 1;
+  }
+  return 3;
+}
+// The shortcut handles travel and time only. The wheel owns job decisions.
 function nextStop() {
   const d = g.day;
+  if (d.lastVisit && !g.clients.length) return ["finish",tr("Magazin gol","Store empty"), tr("Închei tura","End shift")];
+  const final=g.clients.find(n=>n.lastVisit && !n.leaving && !n.advised && dayCustomer("customer:"+n.ticket));
+  if (final) return ["customer:"+final.ticket,tr("Ultimul client","Last shopper"),
+    final.guided ? tr("Recomandă","Advise") : tr("Îndrumă","Guide")];
   if (d.box) return ["shelf", tr("Du cutia", "Carry box"), tr("La raft", "To shelf")];
   if (g.candy) return ["wc", tr("La etaj", "Upstairs"), "WC"];
   if (d.draft) return ["printer", tr("La etaj", "Upstairs"), tr("Imprimantă","Printer")];
@@ -318,6 +344,15 @@ function nextStop() {
     if ((g.tasks.has(0) || d.actingOn === "pc") && !g.tasks.has(1))
       return ["pc", tr("E-mailuri", "Emails"), tr("Calculator", "Computer")];
   }
+  if (g.clients.some(n=>n.mode==="queue" || n.mode==="pay" || n.mode==="decide"))
+    return ["till",tr("La rând","In line"),tr("Ajut la casă","Help at till")];
+  if (!g.tasks.has(0)) return ["warehouse",tr("Rafturi","Shelves")+" "+d.progress[0]+"/"+d.required[0],tr("Depozit","Warehouse")];
+  if (!g.tasks.has(1)) return ["pc",tr("E-mailuri","Emails")+" "+d.progress[1]+"/"+d.required[1],tr("Calculator","Computer")];
+  const next=g.clients.find(n=>!n.leaving && !n.advised && dayCustomer("customer:"+n.ticket));
+  if (next) return ["customer:"+next.ticket,tr("Client ","Shopper ")+next.ticket,tr("Îndrumă","Guide")];
+  if (!g.clients.length) return waitingShift===d ?
+    ["normal",tr("Timp ×3","Time ×3"),tr("Încetinesc","Slow down")] :
+    ["wait",tr("Timp ×3","Time ×3"),tr("Aștept clienți","Wait for guests")];
   return null;
 }
 function updateStep() {
@@ -341,7 +376,7 @@ function updateStep() {
   if ($("stepSign").style.transform !== transform) $("stepSign").style.transform = transform;
   if (b.dataset.step !== id) b.dataset.step = id;
   b.classList.toggle("enRoute", stop);
-  setText($("stepSign"), stop ? "×" : "➜");
+  setText($("stepSign"), stop || id==="normal" ? "×" : id==="wait" ? "»" : id==="finish" ? "✓" : "➜");
   setText($("stepLabel"), label);
   setText($("stepName"), name);
 }
@@ -354,6 +389,12 @@ if ($("dayStep")) {
     const id = e.detail && pressed || b.dataset.step;
     pressed = null;
     if (state !== "play" || b.hidden || choice.open || id !== b.dataset.step) return;
+    if (id==="finish") return book("tasks");
+    if (id==="wait" || id==="normal") {
+      waitingShift=id==="wait" && !g.clients.length ? g.day : null;
+      updateStep();
+      return;
+    }
     if (id === "stop") {
       g.day.route = null;
       g.moving = false;
@@ -527,7 +568,19 @@ function paintBook() {
     };
   }
   if (bookPage === "tasks") {
-    dayText("bookTitle", "Control la 12:55", "Inspection at 12:55");
+    dayText("bookTitle", "Ultima oră", "The last hour");
+    node("p",tr("12:55 · Închidem intrarea. Casiera termină plățile. La 13:00, dacă nu mai sunt clienți, plecăm acasă.",
+      "12:55 · Doors close and checkout finishes. If the store is empty at 13:00, we go home."),b);
+    if (d.lastVisit && !g.clients.length && !d.job) {
+      const close=node("button",tr("Închei acum și văd rezultatul","End now and see results"),b);
+      close.className="closeShift";
+      close.onclick=()=>{
+        if (state!=="play" || !d.lastVisit || g.clients.length || d.job || d.result) return;
+        dayOverlayClose();
+        g.t=d.duration;
+        dayTick(.01);
+      };
+    }
     const grid = node("div", "", b);
     grid.className = "destGrid";
     for (const [i, pair] of taskWords.entries()) {
@@ -547,8 +600,8 @@ function paintBook() {
     node("p", dayHint(), b);
     const labels = [
       ["Suspiciune", "Suspicion", Math.floor(g.sus) + "%"],
-      ["Avertismente", "Warnings", d.warnings + " / 1"],
-      ["Reclamații", "Complaints", d.complaints + " / 2"],
+      ["Avertismente", "Warnings", d.warnings],
+      ["Reclamații", "Complaints", d.complaints],
       ["Reputație", "Reputation", d.reputation.toFixed(1) + " ★"],
       ["Clienți ajutați", "Assisted", d.assisted],
       ["Recenzii", "Reviews", "+" + d.positive + " / −" + d.negative],
@@ -561,8 +614,8 @@ function paintBook() {
     node(
       "p",
       tr(
-        "Pentru plecare la 13:00, magazinul trebuie să fie gol, toate sarcinile gata și suspiciunea sub 60%. Sunt permise două reclamații și un singur avertisment.",
-        "To leave at 13:00, finish all tasks, leave the shop empty and keep suspicion below 60%. At most two complaints and one warning.",
+        "Pentru primă, termină toate sarcinile fără reclamații sau avertismente și păstrează suspiciunea sub 25%. Magazin gol la 13:00 +200 puncte, avertisment −40, reclamație −20.",
+        "For a bonus, finish all tasks with no complaints or warnings and suspicion below 25%. Empty at 13:00 +200 points, warning −40, complaint −20.",
       ),
       b,
     );
@@ -788,11 +841,12 @@ function refreshDayWheel(initial = false) {
     id === "inventory" ? tr("În buzunar", "In my pocket") : dayTarget(id).name,
   );
   dayText("dismiss", "Renunță", "Cancel");
-  dayText(
-    "wheelHint",
-    "Alege un simbol · Timp ×0,1",
-    "Select an icon · Time ×0.1",
-  );
+  const guest=dayCustomer(id);
+  const step = guest && !guest.advised ? (guest.guided ?
+    tr("2/2 · Recomandă produsul","2/2 · Recommend a product") :
+    tr("1/2 · Alege raionul","1/2 · Choose an aisle")) :
+    tr("Alege un simbol","Select an icon");
+  setText($("wheelHint"), step + tr(" · Timp ×0,1"," · Time ×0.1"));
   pickDay(preferred.id);
   if (focus)
     wheel.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
@@ -936,6 +990,11 @@ function dayFrame(t) {
   refreshAt = t + 115;
   if (choice.open) refreshDayWheel();
   const alarm = g.sus >= 60 ? 2 : g.sus >= 25 ? 1 : 0;
+  if (g.t>=g.day.duration*50/55 && !g.day.bell) {
+    g.day.bell=true;
+    sfx("pick");
+    dayMessage(tr("12:50 · Mai ai cinci minute până închidem intrarea.","12:50 · Five minutes until the doors close."));
+  }
   if (alarm > (g.day.lastAlarm || 0))
     dayMessage(
       alarm === 2
@@ -981,7 +1040,7 @@ function dayAmbience() {
     ambienceNext = audio.currentTime + 1;
     texture(g.x > 1050 && !g.f ? "wind" : "shop", audio.currentTime);
   }
-  const remaining = Math.ceil(((g.day.duration - g.t) * 235) / g.day.duration);
+  const remaining = Math.ceil(((g.day.duration - g.t) * 55) / g.day.duration);
   if (remaining <= 1 && lastCount !== Math.floor(g.t)) {
     lastCount = Math.floor(g.t);
     sfx("step", 13);

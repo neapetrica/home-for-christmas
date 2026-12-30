@@ -2,8 +2,8 @@ const modes = {
   day: [
     "Ajunul în magazin",
     "Christmas Eve",
-    "24 decembrie. Dacă la 12:55 totul e gata, la ora unu suntem în drum spre casă.",
-    "December 24. If the store is ready at 12:55, we’re on our way home at one.",
+    "Ședință de urgență la 12:00. Ai până la 12:55 să ajuți clienții. Dacă la 13:00 magazinul e gol, plecați acasă!",
+    "Emergency meeting at noon. Help shoppers until 12:55. If the store is empty at 13:00, everyone goes home!",
   ],
   classic: [
     "Tură clasică",

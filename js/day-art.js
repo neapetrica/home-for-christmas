@@ -533,8 +533,7 @@ const dayArt = (() => {
     ctx.restore();
   }
   // The parcel hangs from the hand, following the same stepped stride and stair pose.
-  function parcel(a, person, progress = 1) {
-    const pose = person ? stagePose(a) : { x: castX("worker",a.x), y: 450, dir: a.d };
+  function parcel(a, person, progress = 1, pose=stagePose(a)) {
     if (!visible(pose.x - 72, pose.y - 112, 145, 112)) return;
     const stride =
       reduced || !a.moving ? 0 : Math.floor(((a.distance || 0) * 8) / 84) % 8;
@@ -738,7 +737,7 @@ const dayArt = (() => {
         if (n)
           for (const d of [-1, 1]) {
             const x = castX("customer:"+n.ticket,n.x) + d * (34 + u * 9),
-              y = 345 - u * 14;
+              y = (castViews.get(ctx.canvas)?.points.get("customer:"+n.ticket)?.y ?? 455)-110-u*14;
             seam(
               ctx,
               [
@@ -778,7 +777,6 @@ const dayArt = (() => {
     const d = g.day;
     if (reduced) t = 0;
     ctx.save();
-    if (d.worker.mode === "carry") parcel(d.worker, false);
     // Put the delivery down for a moment when both hands are needed.
     if (d.box && !d.job) parcel(g, true);
     if (d.box && d.job && d.job.id !== "stock")
@@ -801,7 +799,7 @@ const dayArt = (() => {
     if (d.effect) consequence(d.effect, t);
     ctx.restore();
   }
-  return { set, candy, effects };
+  return { set, candy, effects, parcel };
 })();
 function drawDaySet(t) {
   dayArt.set(t);

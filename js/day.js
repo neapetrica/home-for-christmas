@@ -165,6 +165,7 @@ function initDay(minutes, seed = Date.now()) {
   g.day = {
     minutes: m,
     duration: m * 60,
+    lastVisit: false,
     seed: seed >>> 0,
     required,
     progress: [0, 0, 0, 0],
@@ -204,10 +205,12 @@ function initDay(minutes, seed = Date.now()) {
   d.mail = Math.floor(dayRandom() * 3);
   d.startProfile = Math.floor(dayRandom() * 6);
   dayArrival();
+  // The customer in the briefing is already through the entrance.
+  if (g.clients[0]) Object.assign(g.clients[0],{x:984,inside:true});
   d.nextArrival = d.spacing * (0.56 + 0.42 * dayRandom());
 }
 function dayClock() {
-  const minutes = 540 + Math.min(235, Math.floor((235 * g.t) / g.day.duration));
+  const minutes = 720 + Math.min(55, Math.floor(55 * g.t / g.day.duration));
   return (
     String(Math.floor(minutes / 60)).padStart(2, "0") +
     ":" +
@@ -265,6 +268,9 @@ function dayTarget(target) {
 }
 function dayHint() {
   const d = g.day;
+  if (g.clients.some(n => n.lastVisit && !n.guided && !n.advised && dayCustomer("customer:" + n.ticket)))
+    return tr("Ultimul client așteaptă ajutor. Atinge-l, alege raionul și apoi recomandă-i o unealtă.",
+      "The last shopper needs help. Tap them, choose the aisle, then recommend a tool.");
   if (g.candy)
     return tr(
       "WC-ul e sus, după biroul șefului…",
@@ -321,8 +327,8 @@ function dayHint() {
       "An extra pair of hands at the till would speed things up.",
     );
   return tr(
-    "E liniște. La 12:55 șeful face ultima verificare.",
-    "It’s quiet. The boss checks the shop at 12:55.",
+    "E liniște. La 12:55 închidem intrarea. La 13:00 numărăm clienții.",
+    "It’s quiet. Doors close at 12:55. At 13:00 we count shoppers.",
   );
 }
 function evaluateDay() {
@@ -331,28 +337,32 @@ function evaluateDay() {
     reasons = [];
   const caught = d.warnings > b.maxWarnings,
     bad = d.complaints > b.maxComplaints;
+  if (d.warnings && !caught) reasons.push(["Un avertisment.", "One warning."]);
   if (caught)
     reasons.push(["Două avertismente sau mai multe.", "Two or more warnings."]);
+  if (d.complaints && !bad) reasons.push(["Reclamații înregistrate.", "Complaints received."]);
   if (bad) reasons.push(["Prea multe reclamații.", "Too many complaints."]);
   if (!d.required.every((r, i) => d.progress[i] >= r))
     reasons.push(["Sarcinile sunt incomplete.", "Unfinished tasks."]);
   if (dayInside())
     reasons.push(["Mai sunt clienți în magazin.", "Customers still inside."]);
+  if (g.sus >= b.bonusSuspicion && g.sus < b.maxSuspicion) reasons.push(["Pentru primă, suspiciunea trebuie să fie sub 25%.", "Bonus requires less than 25% suspicion."]);
   if (g.sus >= b.maxSuspicion)
     reasons.push([
       "Șeful are prea multe suspiciuni.",
       "The boss is too suspicious.",
     ]);
-  const win = !reasons.length;
+  // The promise is about the shop floor. Work and conduct determine the bonus.
+  const win = dayInside() === 0;
   const bonus =
-    win &&
+    win && !reasons.length &&
     !d.complaints &&
     !d.warnings &&
     g.sus < b.bonusSuspicion &&
     g.sales >= d.required[3];
-  const ending = caught
+  const ending = !win && caught
     ? 0
-    : bad
+    : !win && bad
       ? 1
       : !win
         ? 2
@@ -692,8 +702,8 @@ function dayActions(target) {
         18,
         ["Verificare", "Review"],
         [
-          "Oare cum stăm cu inspecția de la 12:55?",
-          "Are we ready for the 12:55 inspection?",
+          "Câte sarcini am terminat pentru primă?",
+          "How many tasks have I finished for the bonus?",
         ],
       );
       break;
@@ -1070,10 +1080,10 @@ function dayWarn(inc) {
   log(
     d.warnings === 1
       ? "Primul avertisment. Încă poți pleca la 13:00."
-      : "Alt avertisment. Rămâi până la 18:00.",
+      : "Încă un avertisment. Adio, primă de Crăciun!",
     d.warnings === 1
       ? "First warning. You can still leave at 13:00."
-      : "Another warning. You’re here until 18:00.",
+      : "Another warning. There goes the bonus!",
   );
 }
 function dayReview(n, sign, formal = false) {
@@ -1114,15 +1124,15 @@ function dayQueue(n) {
   n.order = ++g.orders;
   n.moving = false;
 }
-function dayArrival() {
+function dayArrival(lastVisit = false) {
   const d = g.day;
   if (
-    g.t >= d.duration - dayBalance.lastArrival ||
+    (!lastVisit && g.t >= d.duration - dayBalance.lastArrival) ||
     g.clients.length >= dayBalance.capacity[g.level]
   )
     return;
   if (g.t < d.quietUntil && dayRandom() < d.quietChance) return;
-  const profile = (d.startProfile + g.arrivals) % 6;
+  const profile = lastVisit ? 5 : (d.startProfile + g.arrivals) % 6;
   const n = {
     x: 1210,
     f: 0,
@@ -1132,6 +1142,7 @@ function dayArrival() {
     kind: profile % 4,
     type: 4 + (profile % 4),
     ticket: ++g.arrivals,
+    lastVisit,
     pat: dayProfiles[profile][2] * dayBalance.patienceScale[g.level],
     target: 342 + Math.floor(dayRandom() * 290),
     need: Math.floor(dayRandom() * dayRequests.length),
@@ -1145,6 +1156,7 @@ function dayArrival() {
   d.requestVariants ??= [false, false, false];
   n.alternate = d.requestVariants[n.need];
   d.requestVariants[n.need] = !n.alternate;
+  if (lastVisit) n.pat = d.duration-g.t+2;
   g.clients.push(n);
   if (d.snowUntil > g.t && dayRandom() < 0.85 / d.uses[0]) {
     dayLeave(n, "react", 1.3);
@@ -1152,8 +1164,9 @@ function dayArrival() {
     dayLine(n, ["Ce ninsoare!", "What a snowstorm!"]);
     n.x = 1168;
   }
+  return n;
 }
-function dayShopper(n, dt, queue) {
+function dayShopper(n, dt, queue, closing=false) {
   const d = g.day,
     profile = dayProfiles[n.profile],
     cash = g.cashier;
@@ -1166,7 +1179,7 @@ function dayShopper(n, dt, queue) {
     }
     return true;
   }
-  const held = d.job?.target === "customer:" + n.ticket;
+  const held = !closing && d.job?.target === "customer:" + n.ticket;
   if (n.inside && !held && !["queue", "pay", "decide"].includes(n.mode)) {
     n.pat -= dt;
     if (n.pat <= 0) {
@@ -1178,7 +1191,7 @@ function dayShopper(n, dt, queue) {
       return true;
     }
   }
-  if (held || d.focus === "customer:" + n.ticket) {
+  if (held || (!closing && d.focus === "customer:" + n.ticket)) {
     n.d = Math.sign(g.x - n.x) || n.d;
     return true;
   }
@@ -1226,7 +1239,7 @@ function dayShopper(n, dt, queue) {
         n.colleague = true;
         dayLine(n, ["Mi-a explicat casierița.", "The cashier helped me."]);
       }
-      if (g.t >= n.until) {
+      if (g.t >= n.until && (!n.lastVisit || n.refused || n.colleague)) {
         if (dayRandom() < profile[4]) dayQueue(n);
         else {
           if (!n.colleague && !n.assisted) {
@@ -1251,7 +1264,7 @@ function dayShopper(n, dt, queue) {
         n.d = 1;
         n.until = g.t + (g.t < d.helpUntil ? 1.5 : 2.25);
         cash.mode = "pay";
-        dayLine(n, ["Cu cardul, vă rog.", "Card, please."]);
+        if (!closing) dayLine(n, ["Cu cardul, vă rog.", "Card, please."]);
       }
       break;
     }
@@ -1264,10 +1277,12 @@ function dayShopper(n, dt, queue) {
         cash.receiptAt = g.t;
         cash.mode = "idle";
         gesture(cash, 0.55);
-        sfx("coin");
-        dayLine(n, ["Sărbători fericite!", "Happy holidays!"]);
+        if (!closing) {
+          sfx("coin");
+          dayLine(n, ["Sărbători fericite!", "Happy holidays!"]);
+        }
         dayLeave(n);
-        log(
+        if (!closing) log(
           n.advised ? "Vânzare finalizată!" : "Casierița a încasat.",
           n.advised ? "Sale complete!" : "Cashier rang up a sale.",
         );
@@ -1386,11 +1401,11 @@ function dayEvent() {
   const k = Math.floor(dayRandom() * 7);
   if (
     k === 0 &&
+    !d.lastVisit &&
     d.duration - g.t > dayBalance.lastArrival &&
     g.clients.length < dayBalance.capacity[g.level]
   ) {
-    dayArrival();
-    log("Mai vine cineva.", "Someone else is coming.");
+    if(dayArrival()) log("Mai vine cineva.", "Someone else is coming.");
   } else if (k === 1 && !d.worker.task) {
     d.worker.mode = "rest";
     d.worker.until = g.t + 7;
@@ -1417,6 +1432,40 @@ function dayEvent() {
     log("Ninge mai tare.", "The snow is picking up.");
   }
 }
+// At 12:55 lock player actions. In the last five shop minutes the cashier
+// can finish existing sales and those already leaving can cross the door.
+// Shoppers still browsing or waiting for advice stay for the headcount.
+// Resolve once before the cutscene, irrespective of skip or reduced motion.
+function settleClose() {
+  const d=g.day;
+  const before=dayInside();
+  const paid=g.sales;
+  const until=d.duration*60/55;
+  const moving=n=>n.inside && (n.leaving || ["queue","pay","decide"].includes(n.mode));
+  while (g.t<until && g.clients.some(moving)) {
+    const dt=Math.min(.1,until-g.t);
+    g.t+=dt;
+    const queue=g.clients.filter(n=>n.mode==="pay"||n.mode==="queue").sort((a,b)=>a.order-b.order);
+    g.clients=g.clients.filter(n=>!moving(n) || dayShopper(n,dt,queue,true));
+  }
+  g.t=d.duration;
+  d.close={before, after:dayInside(),paid:g.sales-paid};
+  if (d.close.after===0) g.score+=200;
+  g.score=Math.max(0,g.score-40*d.warnings-20*d.complaints);
+}
+
+function finalCall() {
+  const d=g.day;
+  if (d.lastVisit || g.t<d.duration*45/55) return;
+  // No retry after a successful diversion. A full floor is already a challenge.
+  d.lastVisit=true;
+  const n=dayArrival(true);
+  if (n && !n.leaving) {
+    log("Ultimul client! Are nevoie de ajutor înainte de închidere.",
+        "Last shopper! They need help before closing.");
+    sfx("door");
+  } else log("Nu mai așteptăm alți clienți.", "No more arrivals today.");
+}
 function dayTick(dt) {
   const d = g.day;
   if (state !== "play" || d.result || !(dt > 0) || !Number.isFinite(dt)) return;
@@ -1428,6 +1477,7 @@ function dayTick(dt) {
     if (g.t + 1e-8 >= d.duration) {
       g.t = d.duration;
       // Work whose timer ends exactly on the bell has not been handed in yet.
+      settleClose();
       d.result = evaluateDay();
       endDay();
       return;
@@ -1439,7 +1489,8 @@ function dayTick(dt) {
         dayComplete(job);
       }
     } else if (!d.focus) moveDay(step);
-    if (g.t >= d.nextArrival && g.t < d.duration - dayBalance.lastArrival) {
+    if (!d.lastVisit) finalCall();
+    if (!d.lastVisit && g.t >= d.nextArrival && g.t < d.duration - dayBalance.lastArrival) {
       if (g.clients.length >= dayBalance.capacity[g.level])
         d.nextArrival = g.t + 3;
       else {

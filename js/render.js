@@ -202,7 +202,7 @@ function displayCast(t) {
 }
 
 function floorShadow(q, id, x, y, height) {
-  if (highContrast || y < 440 || q !== ctx || film) return;
+  if (highContrast || y < 430 || q !== ctx || film) return;
   const side = x < 600 ? 0.62 : -0.52;
   q.save();
   q.translate(x, y);
@@ -331,6 +331,31 @@ function gallery(q) {
   }
 }
 function storeDetails() {
+  // Another row of tiles under the rear lane. Keep the stair, counter
+  // and shelf plinths in contact with the floor at the back of the shop.
+  if (ready(art[0])) scenicPart("rearTiles", 0, 420, 1045, 28, (q) => {
+    const set = art[0];
+    q.drawImage(set, 0, set.height * .902, set.width * 1045 / 1250,
+      set.height * .066, 0, 5, 1045, 23);
+    const shade = q.createLinearGradient(0, 0, 0, 28);
+    shade.addColorStop(0, "#1c090300");
+    shade.addColorStop(.14, "#321913");
+    shade.addColorStop(.2, "#512a1b");
+    shade.addColorStop(.24, "#291307c9");
+    shade.addColorStop(1, "#b46a3820");
+    q.fillStyle = shade;
+    q.fillRect(0, 0, 1045, 28);
+    q.fillStyle = "#48281a6a";
+    for (let i=0; i<16; i++) {
+      const x = i * 68 - 15;
+      q.beginPath();
+      q.moveTo(x, 28);
+      q.lineTo(x - (x - 625) * .047, 5);
+      q.lineTo(x - (x - 625) * .047 + 1, 5);
+      q.lineTo(x + 1.3, 28);
+      q.fill();
+    }
+  });
   scenicPart("floor", 0, 447, 1250, 52, winterFloor);
   scenicPart("baskets", 604, 394, 45, 52, baskets);
   // Warm, narrow overhead string lights with individual sockets.
@@ -491,7 +516,7 @@ function cashierLayer(actor) {
   ctx.beginPath();
   ctx.rect(765, 270, 243, 102);
   ctx.clip();
-  puppet(ctx, 2, x, 417, 125, actor?.moving ? actor.d : -1, actor);
+  puppet(ctx, 2, x, actor?.displayY ?? 417, 125, actor?.moving ? actor.d : -1, actor);
   ctx.restore();
   scenicPart(isDay() ? "counterDay" : "counter", 779, 323, 233, 64, (q) => {
     const edge = q.createLinearGradient(0, 44, 0, 57);
@@ -838,8 +863,8 @@ function payCard(n, t, center = n.x) {
   const x = center + 23 + u * 23,
     y = 401 - 29 * u;
   const cloth = ["#594031", "#c88e39", "#862c29", "#28354a"][n.type - 4];
-  limb(ctx, [n.x + 7, 389], [n.x + 18, 404], 11, cloth, "#291c21");
-  limb(ctx, [n.x + 18, 404], [x, y], 10, cloth, "#291c21");
+  limb(ctx, [center + 7, 389], [center + 18, 404], 11, cloth, "#291c21");
+  limb(ctx, [center + 18, 404], [x, y], 10, cloth, "#291c21");
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(-0.16 - u * 0.24);
@@ -895,6 +920,113 @@ function setLayer(t) {
 // A separate projection for each canvas. Never feed display positions back
 // into the shop clock, patrol distances, targeting, RNG or saved actors.
 const castViews = new WeakMap();
+// Keep one transient trajectory per actual actor, independent of ticket order.
+// The overview and live canvas can render at different rates or in either order.
+let stageHistory = null;
+function resetStageTravel() { stageHistory=null; }
+function travelCast(cast) {
+  const {player,boss,cashier}=cast;
+  const actors = [...cast.points.values()].filter(p=>p!==player);
+  for (const p of actors) {
+    p.source = p===boss ? g.manager : p.actor;
+    p.baseY = p.y;
+    p.scale = 1;
+    p.dir ??= p.source.d;
+  }
+  const last = stageHistory;
+  // Loading a save, remounting a model or manually setting a new position at
+  // a frozen timestamp is an explicit scene change. A second draw is not.
+  const resume=last && last.owner===g && last.time<=g.t &&
+    (last.time!==g.t || (last.player===player.x && actors.every(p=>{
+      const a=last.poses.get(p.source);
+      return !a || a.raw===p.source.x;
+    })));
+  const dt=resume ? Math.min(.12,g.t-last.time) : 0;
+  const poses=new Map();
+  for(const p of actors){
+    const was=resume && last.poses.get(p.source);
+    p.raw=p.source.x;
+    p.stride=was ? was.stride : (p.actor.distance||0);
+    p.step=0;
+    p.depth=0;
+    poses.set(p.source,p);
+    if(!was){
+      if(resume && p.source.mode==="approach")p.x=p.raw;
+      continue;
+    }
+    if(!dt) {
+      // The HUD, camera, marker picker and map observe the same exposure.
+      Object.assign(p,{x:was.x,y:was.y,step:was.step,scale:was.scale,depth:was.depth,dir:was.dir});
+      continue;
+    }
+    const natural=p===boss && climbing(g.manager) ? stagePose(g.manager).x : p.raw;
+    // Keep an oncoming shopper near the shelf while the employee passes.
+    // Avoid pushing the entire queue ahead of a moving player.
+    if(Math.abs(p.baseY-player.y)<120 && Math.abs(natural-player.x)<93 &&
+       (g.moving || p.actor.moving) && Math.abs(natural-p.x)<=104) p.x=natural;
+    if (p.source.mode==="exit") {
+      // Join the actual exit path before the actor leaves the simulation.
+      // A departing group should disappear at the door, never at a shelf.
+      const remaining=cast.worker ? 1220-p.raw : p.raw-65;
+      p.x += (natural-p.x)*clamp((200-remaining)/90,0,1);
+    }
+    const dx=p.x-was.x;
+    const speed=p===cashier?80:185;
+    const limit=dt*speed;
+    const step=clamp(dx,-limit,limit);
+    p.x=was.x+step;
+    p.step=step;
+    // A sidestep doesn't flip a customer away from the conversation.
+    // Only turn around for a sustained detour while walking.
+    if(p.source.moving && Math.abs(dx)>50 && p!==cashier && !climbing(p.source))
+      p.dir=Math.sign(step);
+  }
+  // The farther puppet yields a little floor space and appears smaller.
+  // Sort by the previous depth, so two passers never swap who's in front
+  // simply because a task gained priority or a customer left the queue.
+  let towardCamera = 0;
+  if(resume && dt) {
+    const front=[player];
+    const previous=p=>last.poses.get(p.source)?.depth||0;
+    actors.sort((a,b)=>previous(a)-previous(b) ||
+      Math.abs(a.step)-Math.abs(b.step) || (a.source.ticket||0)-(b.source.ticket||0));
+    for(const p of actors) {
+      const was=last.poses.get(p.source);
+      if(!was){front.push(p);continue}
+      const behindTill=p===cashier;
+      let amount=0;
+      for(const q of front){
+        if(q===cashier || q.depth>20 || Math.abs(q.y-p.baseY)>=110)continue;
+        const gap=Math.abs(q.x-p.x);
+        const ratio=clamp((79-gap)/59,0,1);
+        const weight = ratio * ratio * (3 - 2 * ratio);
+        amount = Math.max(amount, weight);
+        if (q === player && !behindTill && player.y >= 455 && !climbing(g))
+          towardCamera = Math.max(towardCamera, weight * 12);
+      }
+      // Both walkers give way, so the rear puppet stays on the floor.
+      // Avoid stepping up the shop wall when passing the register.
+      const lift = behindTill ? 70 : p.baseY < 305 ? 17 : clamp(p.baseY - 430, 0, 33);
+      const limit = dt * (behindTill ? 220 : 155);
+      p.depth=was.depth+clamp(amount*lift-was.depth,-limit,limit);
+      p.y=p.baseY+(behindTill?1:-1)*p.depth;
+      if(!behindTill) p.scale=1-p.depth*.0008;
+      p.stride+=Math.hypot(p.step,p.depth-was.depth);
+      if(!behindTill)front.push(p);
+    }
+  }
+  for(const p of actors){
+    if (!reduced && p!==cashier && !climbing(p.source) && !reacting(p.source) &&
+        p.source.mode!=="pay" && (p.source.moving || Math.abs(p.step)>.15 || p.depth>1))
+      p.walk={...p.actor,moving:true,distance:p.stride,d:p.dir};
+    p.markerY=Math.max(256,303-p.depth*.82);
+  }
+  const previousStep = resume ? last.frontStep : 0;
+  const frontStep = previousStep + clamp(towardCamera - previousStep, -dt * 76, dt * 76);
+  player.y += frontStep;
+  stageHistory={owner:g,player:player.x,time:g.t,poses,frontStep};
+}
+
 function stageCast() {
   const player = stagePose(g),
     boss = stagePose(g.manager);
@@ -997,6 +1129,7 @@ function stageCast() {
     boss.x =
       player.x +
       ((boss.x < player.x && player.x >= 115) || player.x > 1135 ? -80 : 80);
+  travelCast(cast);
   castViews.set(ctx.canvas, cast);
   return cast;
 }
@@ -1007,12 +1140,41 @@ function castX(id, fallback, canvas = ctx.canvas) {
   const cast = castViews.get(canvas);
   return cast?.owner === g ? (cast.points.get(id)?.x ?? fallback) : fallback;
 }
-function drawShoppers(cast, t) {
-  for (const pos of cast.clients) {
-    if (!puppetVisible(pos)) continue;
-    const n = pos.actor;
-    puppet(ctx, n.type, pos.x, pos.y, n.type === 5 ? 128 : 138, n.d, n);
-    payCard(n, t, pos.x);
+// Depth-sort the puppets, their arms and held items together. Keep the
+// employee on the nearest lane. The till has its own mask and apron.
+function drawAisle(cast, t) {
+  const {cashier,boss,guard,worker}=cast;
+  cashierLayer({...g.cashier,x:cashier.x,displayY:cashier.y});
+  if(worker)drawDayCandy(t);
+  const aisle=[boss,...cast.clients];
+  if(worker)aisle.push(worker);
+  if(guard)aisle.push(guard);
+  aisle.sort((a,b)=>a.y-b.y);
+  for(const p of aisle) {
+    if(!puppetVisible(p))continue;
+    const actor=p.walk||p.actor;
+    ctx.save();
+    if (actor.mode==="exit") {
+      const remaining=worker ? 1220-p.raw : p.raw-65;
+      ctx.globalAlpha*=clamp(remaining/42,0,1);
+    }
+    ctx.translate(p.x,p.y);
+    ctx.scale(p.scale,p.scale);
+    ctx.translate(-p.x,-p.y);
+    if(p===boss)puppet(ctx,1,p.x,p.y,154,p.dir,actor);
+    else if (p===guard)puppet(ctx,3,p.x,p.y,134,p.dir,actor);
+    else if(p===worker){
+      puppet(ctx,0,p.x,p.y,151,p.dir,{...actor,dayProp:actor.mode==="carry"},
+        {hue:135,glasses:true,hat:2});
+      if(actor.mode==="carry")dayArt.parcel(actor,false,1,p);
+    } else {
+      puppet(ctx,actor.type,p.x,p.y,actor.type===5?128:138,p.dir,actor);
+      if(actor.mode==="pay"){
+        ctx.translate(0,p.y-455);
+        payCard(actor,t,p.x);
+      }
+    }
+    ctx.restore();
   }
 }
 
@@ -1115,7 +1277,7 @@ function actors(t) {
   }
   const m = g.manager,
     cast = stageCast();
-  const { boss, player, guard } = cast;
+  const { boss, player } = cast;
   if (!g.distraction && !climbing(m)) {
     ctx.fillStyle = "#ffc56142";
     ctx.beginPath();
@@ -1124,12 +1286,7 @@ function actors(t) {
     ctx.lineTo(m.x + m.d * 190, boss.y);
     ctx.fill();
   }
-  if (puppetVisible(boss))
-    puppet(ctx, 1, boss.x, boss.y, 154, boss.dir, boss.actor);
-  cashierLayer({ ...g.cashier, x: cast.cashier.x });
-  if (guard && puppetVisible(guard))
-    puppet(ctx, 3, guard.x, guard.y, 134, g.guard.d, g.guard);
-  drawShoppers(cast, t);
+  drawAisle(cast,t);
   const guest =
     !g.f &&
     !g.hidden &&
