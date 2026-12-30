@@ -157,7 +157,7 @@
   line-height: 1.15;
   touch-action: manipulation;
 }
-.ledgerFoot .ledgerPlay {
+#dayLedger .ledgerFoot button.ledgerPlay {
   background: #f4cd8a;
   color: #302216;
   font-weight: 700;
@@ -189,3 +189,142 @@ body.contrast #dayLedger {
     );
   }
 }
+
+/* The meeting never spends shift time. Reserve the artwork's viewport
+   independently of the subtitle and the two thumb-sized route choices. */
+body.inShift #stage.day-reel.meeting {
+  display:grid;
+  grid-template-rows:minmax(0,1fr) auto;
+  grid-template-columns:100%;
+  align-items:stretch;
+  background:#102128;
+}
+body.inShift #stage.day-reel.meeting:has(#overlay.hidden) #cv,
+body.inShift #stage.day-reel.meeting #cv {
+  width:100%;
+  height:100%;
+  min-width:0;
+  min-height:0;
+  max-height:none;
+  object-fit:fill;
+  aspect-ratio:auto!important;
+  cursor:default;
+}
+.meeting #caption {display:none!important}
+#briefing {
+  padding:clamp(14px,2.4vh,24px) max(env(safe-area-inset-right),16px) max(env(safe-area-inset-bottom),18px) max(env(safe-area-inset-left),16px);
+  text-align:center;
+  border-top:2px solid #c4995b;
+  box-shadow:0 -8px 30px #130a065c;
+  background:radial-gradient(ellipse at 50% 0%, #274747,#10252c 75%);
+  color:#fff1d2;
+  overflow:auto;
+  max-height:58dvh;
+  overscroll-behavior:contain;
+}
+#meetingTitle {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:10px;
+  max-width:556px;
+  margin:0 auto;
+  color:#f7d396;
+  font:800 clamp(12px,1.3vw,15px)/1.23 system-ui;
+  text-transform:uppercase;
+  letter-spacing:.075em;
+}
+#meetingTitle:after,#meetingTitle:before {
+  content:"";
+  height:1px;
+  flex:1;
+  background:#e4b57585;
+}
+#promise {
+  max-width:34em;
+  margin:10px auto 8px;
+  text-wrap:balance;
+  font:700 clamp(20px,2.55vw,30px)/1.16 Georgia,serif;
+}
+#handover {
+  max-width:43em;
+  color:#e0eae4;
+  text-wrap:balance;
+  margin:0 auto 15px;
+  font:500 clamp(14px,1.3vw,17px)/1.35 system-ui;
+}
+.firstRoutes {
+  margin:auto;
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;
+  max-width:530px;
+}
+.firstRoutes button {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:7px;
+  min-height:56px;
+  border-radius:14px;
+  border:1px solid #a1bcb0;
+  background:linear-gradient(180deg,#2c5956,#183c3b);
+  padding:8px;
+  color:#f8f6df;
+  box-shadow:0 3px 0 #081919;
+  font:750 clamp(14px,1.5vw,17px)/1.15 system-ui;
+}
+.firstRoutes #meetClient, #notebook .closeShift {
+  background:linear-gradient(180deg,#ffe6a9,#edb75c);
+  color:#361d12;
+  border:1px solid #ffe6ac;
+}
+.firstRoutes svg {width:23px;height:23px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.firstRoutes button:active {transform:translateY(2px);box-shadow:none}
+.firstRoutes button:hover {filter:brightness(1.09)}
+.firstRoutes button:focus-visible {outline:3px solid #fff;outline-offset:3px}
+body.contrast #briefing {background:black;color:white}
+body.contrast #meetingTitle,body.contrast #handover {color:white}
+#stage.meeting #skip {background:#0d2228ec;color:#fff4db;border:1px solid #d5ab66;border-radius:22px;padding-inline:16px}
+#clockFace {position:relative}
+#clockFace::after {
+  content:"";
+  position:absolute;
+  bottom:4px;
+  left:15%;
+  width:78%;
+  height:3px;
+  border-radius:3px;
+  background:linear-gradient(90deg,currentColor var(--elapsed,0%),#ffffff30 var(--elapsed,0%));
+}
+#dayHUD #clockFace.lastCall {color:#fff2b0;background:#8c3022;border-radius:18px}
+.closeShift {width:100%;margin-bottom:10px;min-height:48px}
+@media (orientation:landscape) and (max-height:520px) {
+  body.inShift #stage.day-reel.meeting {
+    grid-template-columns:minmax(0,1fr) min(48vw,420px);
+    grid-template-rows:100%;
+  }
+  #stage.meeting #briefing {
+    border-top:0;
+    border-left:1px solid #c4995b;
+    max-height:100%;
+    padding: max(10px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) 12px;
+    display:flex;
+    flex-direction:column;
+    justify-content:safe center;
+  }
+  .meeting #promise {font-size:clamp(17px,3vw,22px)}
+  .meeting #meetingTitle {font-size:12px}
+  .meeting #handover {font-size:13px;margin-bottom:12px}
+  .meeting .firstRoutes {margin:0 auto;gap:7px;width:100%}
+  .meeting .firstRoutes button {font-size:14px;padding:5px;min-height:48px}
+  .meeting .firstRoutes svg {display:none}
+  #stage.meeting #skip {right:calc(min(48vw,420px) + 10px);font-size:13px}
+}
+@media (max-width:350px) {
+  .meeting #promise {font-size:18px}
+  .firstRoutes button {font-size:13px;gap:5px;padding:6px}
+}
+
+#dayLedger .bonusHeading {list-style:none;margin:10px 0 2px -18px;font-weight:700;color:#ffdc95}
+#stepName {overflow-wrap:anywhere}

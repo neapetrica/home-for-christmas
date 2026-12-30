@@ -29,9 +29,9 @@
       content="Home for Christmas · Retail Survival Simulator"
     />
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="./style.css?v=1.9" />
-    <link rel="stylesheet" href="./day.css?v=1.9" />
-    <link rel="stylesheet" href="./day-films.css?v=1.9" />
+    <link rel="stylesheet" href="./style.css?v=2.0" />
+    <link rel="stylesheet" href="./day.css?v=2.0" />
+    <link rel="stylesheet" href="./day-films.css?v=2.0" />
   </head>
   <body>
     <main>
@@ -105,6 +105,21 @@
         </div>
         <button id="paused" hidden></button>
         <button hidden id="exit"></button> <button hidden id="skip"></button>
+        <section id="briefing" hidden aria-labelledby="meetingTitle">
+          <h2 id="meetingTitle"></h2>
+          <p id="promise"></p>
+          <p id="handover"></p>
+          <div class="firstRoutes">
+            <button type="button" id="meetClient">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M6 9h12m-12 5h7"/></svg>
+              <span></span>
+            </button>
+            <button type="button" id="meetBox">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 6 10-4 10 4v12l-10 4-10-4Z M2 6l10 4 10-4 M12 10v12M7 4l10 4v5"/></svg>
+              <span></span>
+            </button>
+          </div>
+        </section>
         <div hidden id="caption" aria-live="polite"></div>
       </div>
       <div class="sr" id="position" role="status" aria-atomic="true"></div>
@@ -148,12 +163,12 @@
           <summary id="awardTitle"></summary>
           <div id="awards"></div>
         </details>
-        <small>1.9 &nbsp; • &nbsp; Room to Move</small>
+        <small>2.0 &nbsp; • &nbsp; The Last Hour</small>
       </footer>
     </main>
-    <script src="./js/data.js?v=1.9"></script>
+    <script src="./js/data.js?v=2.0"></script>
     <dialog aria-labelledby="mixTitle" id="mixer">
-        <small>Home for Christmas · 1.9</small>
+        <small>Home for Christmas · 2.0</small>
       <h2 id="mixTitle"></h2>
       <label class="check"
         ><input id="motion" type="checkbox" /><span id="motionLabel"></span
@@ -225,8 +240,8 @@
           <label
             ><span id="lengthTitle"></span>
             <select id="minutes">
-              <option value="5">5 min</option>
-              <option value="8" selected>8 min</option>
+              <option value="5" selected>5 min</option>
+              <option value="8">8 min</option>
               <option value="12">12 min</option>
               <option value="15">15 min</option>
             </select></label
@@ -254,17 +269,17 @@
       <p id="replaceText"></p>
       <button id="discard"></button> <button id="keep"></button>
     </dialog>
-    <script src="./js/media.js?v=1.9"></script>
-    <script src="./js/audio.js?v=1.9"></script>
-    <script src="./js/modes.js?v=1.9"></script>
-    <script src="./js/cinema.js?v=1.9"></script>
-    <script src="./js/store.js?v=1.9"></script>
-    <script src="./js/game.js?v=1.9"></script>
-    <script src="./js/ui.js?v=1.9"></script>
-    <script src="./js/puppets.js?v=1.9"></script>
-    <script src="./js/winter-set.js?v=1.9"></script>
-    <script src="./js/render.js?v=1.9"></script>
-    <script src="./js/access.js?v=1.9"></script>
+    <script src="./js/media.js?v=2.0"></script>
+    <script src="./js/audio.js?v=2.0"></script>
+    <script src="./js/modes.js?v=2.0"></script>
+    <script src="./js/cinema.js?v=2.0"></script>
+    <script src="./js/store.js?v=2.0"></script>
+    <script src="./js/game.js?v=2.0"></script>
+    <script src="./js/ui.js?v=2.0"></script>
+    <script src="./js/puppets.js?v=2.0"></script>
+    <script src="./js/winter-set.js?v=2.0"></script>
+    <script src="./js/render.js?v=2.0"></script>
+    <script src="./js/access.js?v=2.0"></script>
     <dialog id="shareDialog" aria-labelledby="shareTitle">
       <div class="bar">
         <h2 id="shareTitle"></h2>
@@ -284,7 +299,7 @@
       <div id="shareStatus" role="status"></div>
     </dialog>
     <script src="./js/postcard.js"></script>
-    <script src="./js/results.js?v=1.9"></script>
+    <script src="./js/results.js?v=2.0"></script>
     <dialog id="choice" aria-labelledby="decisionLabel">
       <div class="decision">
         <div class="dial">
@@ -308,13 +323,13 @@
         </section>
       </div>
     </dialog>
-    <script src="./js/choices.js?v=1.9"></script>
-    <script src="./js/day.js?v=1.9"></script>
-    <script src="./js/day-art.js?v=1.9"></script>
-    <script src="./js/day-films.js?v=1.9"></script>
-    <script src="./js/shift.js?v=1.9"></script>
-    <script src="./js/day-view.js?v=1.9"></script>
-    <script src="./js/vignettes.js?v=1.9"></script>
-    <script src="./js/controls.js?v=1.9"></script>
+    <script src="./js/choices.js?v=2.0"></script>
+    <script src="./js/day.js?v=2.0"></script>
+    <script src="./js/day-art.js?v=2.0"></script>
+    <script src="./js/day-films.js?v=2.0"></script>
+    <script src="./js/shift.js?v=2.0"></script>
+    <script src="./js/day-view.js?v=2.0"></script>
+    <script src="./js/vignettes.js?v=2.0"></script>
+    <script src="./js/controls.js?v=2.0"></script>
   </body>
 </html>
